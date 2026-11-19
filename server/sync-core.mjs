@@ -28,14 +28,14 @@ export async function runSync(env, since) {
         ...accs.map(async a => {
           const card = a.type === 'CREDIT';
           part.accounts.push({ pid: a.id, kind: card ? 'card' : 'bank', name: `${bank} · ${a.name || (card ? 'Cartão' : 'Conta')}`, balance: cents(a.balance), creditLimit: cents(a.creditData?.creditLimit), closeDay: dayOf(a.creditData?.balanceCloseDate), dueDay: dayOf(a.creditData?.balanceDueDate) });
-          for (let page = 1, pages = 1; page <= pages && page <= 20; page++) {
-            const r = await get('/transactions', { accountId: a.id, from, to, pageSize: '500', page: String(page) });
-            pages = r.totalPages || 1;
+          for (let after = null, guard = 0; guard < 40; guard++) {
+            const r = await get('/v2/transactions', after ? { accountId: a.id, dateFrom: from, dateTo: to, after } : { accountId: a.id, dateFrom: from, dateTo: to });
             for (const t of r.results || []) {
               if (t.status === 'PENDING') continue;
               const m = t.creditCardMetadata || {};
               part.transactions.push({ pid: t.id, acc: a.id, kind: card ? 'card' : 'bank', desc: t.description || 'Lançamento', amount: Math.abs(cents(t.amount)), dir: t.type === 'CREDIT' ? 'in' : 'out', date: String(t.date || '').slice(0, 10), pcat: t.category || '', inst: m.totalInstallments > 1 ? { n: m.installmentNumber || 1, total: m.totalInstallments } : null });
             }
+            if (!r.next) break; after = r.next;
           }
         }),
         get('/investments', { itemId: id }).then(r => (r.results || []).forEach(i => part.investments.push({ pid: i.id, name: `${bank} · ${i.name || i.type || 'Investimento'}`, amount: cents(i.balance), put: cents(i.amount ?? i.balance) }))).catch(() => {}),

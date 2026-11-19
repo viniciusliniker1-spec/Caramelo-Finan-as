@@ -13,7 +13,8 @@ http.createServer((req, res) => {
     if (req.headers['x-api-key'] !== 'KEY') return send({}, 401);
     if (u.pathname === '/items/it1') return send({ id: 'it1', connector: { name: 'Banco Teste' } });
     if (u.pathname === '/accounts') return send({ results: accs[u.searchParams.get('itemId')] || [] });
-    if (u.pathname === '/transactions') return send({ results: txs[u.searchParams.get('accountId')] || [], totalPages: 1 });
+    if (u.pathname === '/transactions') return send({ code: 410, codeDescription: 'ENDPOINT_DEPRECATED' }, 410);
+    if (u.pathname === '/v2/transactions') return send({ next: null, results: txs[u.searchParams.get('accountId')] || [] });
     if (u.pathname === '/investments') return send({ results: [{ id: 'i1', name: 'CDB Liquidez', balance: 1500.5, amount: 1400 }] });
     send({}, 404);
   });
