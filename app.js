@@ -238,13 +238,18 @@ const monthsLeft = dl => { const d = parseYmd(dl.length === 7 ? dl + '-01' : dl)
 /* ===== UI base ===== */
 const UI = { view: 'home', sub: { plan: 'sim', more: 'rep' }, k: 0, off: 0, flt: 'all', q: '', sim: { desc: '', total: 0, n: 1, start: 0, card: false, wait: null }, chat: [], inv: { amount: 0, months: 12 }, ob: null };
 let M = null;
-const NAV = [['home', 'Início', 'home'], ['tx', 'Gastos', 'list'], ['proj', '12 meses', 'chart'], ['plan', 'Planejar', 'plan'], ['tips', 'Caramelo', 'paw'], ['more', 'Mais', 'more']];
+const NAV = [['home', 'Início', 'home'], ['tx', 'Gastos', 'list'], ['proj', 'Futuro', 'chart'], ['plan', 'Planejar', 'plan'], ['tips', 'Caramelo', 'paw'], ['more', 'Mais', 'more']];
 function applyTheme() {
   const t = S.settings.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : S.settings.theme;
   document.documentElement.dataset.theme = t;
   const mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = t === 'light' ? '#faf7f2' : '#0c0c0c';
 }
-function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 2600); }
+function toast(msg, act) {
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+  if (act) { const b = document.createElement('button'); b.type = 'button'; b.textContent = act.label; b.addEventListener('click', () => { t.remove(); act.fn(); }); t.append(b); }
+  document.body.querySelectorAll('.toast').forEach(x => x.remove()); document.body.append(t); setTimeout(() => t.remove(), act ? 6000 : 2600);
+}
+const how = (txt, title = 'Como ler esta tela') => `<details class="how"><summary>${title}</summary><p>${txt}</p></details>`;
 function openSheet(title, body, onSubmit) {
   closeSheet();
   const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'sheet';
@@ -264,31 +269,35 @@ const monthOpts = (sel, from = 0, to = 11) => Array.from({ length: to - from + 1
 const pillNet = n => n >= 0 ? `<span class="ok">+${fmtR(n)}</span>` : `<span class="bad">−${fmtR(-n)}</span>`;
 
 /* ===== formulário de lançamento ===== */
+const catChips = (type, sel) => (type === 'in' ? CATS_IN : CATS).map(c => `<label class="cc"><input type="radio" name="cat" value="${c.id}" ${c.id === sel ? 'checked' : ''}><span>${c.e} ${c.n}</span></label>`).join('');
 function txForm(id, pre = {}) {
   if (!S.accounts.length) { toast('Crie uma conta primeiro.'); return accountForm(); }
   const t = id ? S.tx.find(x => x.id === id) : null;
-  let type = t ? t.type : pre.type || 'out';
+  const type = t ? t.type : pre.type || 'out';
   const v = t || { date: ymd(new Date()), cat: type === 'in' ? 'salario' : 'mercado', installments: 1, recurring: 'none', ...pre };
+  const adv = t && (t.card || t.installments > 1 || t.recurring === 'monthly' || t.est);
   const body = `<div class="seg" style="margin-top:8px"><button type="button" data-a="txType" data-t="out" class="${type === 'out' ? 'on' : ''}">Saída</button><button type="button" data-a="txType" data-t="in" class="${type === 'in' ? 'on in' : ''}">Entrada</button></div>
   <input type="hidden" name="type" value="${type}">
-  ${field('Descrição', `<input name="desc" value="${esc(v.desc || '')}" placeholder="Ex.: Mercado, Salário, Netflix" required>`)}
-  <div class="row"><div class="grow">${field(v.installments > 1 ? 'Valor total (R$)' : 'Valor (R$)', moneyIn('amount', v.amount))}</div><div class="grow">${field('Data', `<input type="date" name="date" value="${v.date}">`)}</div></div>
-  ${field('Categoria', `<select name="cat">${catOpts(type, v.cat)}</select>`)}
+  <label class="amt">${v.installments > 1 ? 'Valor total' : 'Quanto?'}<span class="amtbox"><b>R$</b><input name="amount" inputmode="decimal" placeholder="0,00" value="${v.amount ? num2(v.amount) : ''}" autocomplete="off" aria-label="Valor"></span></label>
+  <label>Categoria</label><div class="chips" id="catchips" role="radiogroup" aria-label="Categoria">${catChips(type, v.cat)}</div>
+  ${field('Descrição (opcional)', `<input name="desc" value="${esc(v.desc || '')}" placeholder="Ex.: Mercado do mês, Salário, Netflix" autocomplete="off">`)}
+  <label>Quando</label><div class="row wrapx" style="gap:8px"><button type="button" class="chip" data-a="dateQ" data-d="0">Hoje</button><button type="button" class="chip" data-a="dateQ" data-d="-1">Ontem</button><input type="date" name="date" value="${v.date}" aria-label="Data" style="flex:1;min-width:150px"></div>
+  <details class="more" ${adv ? 'open' : ''}><summary>Mais opções: cartão, parcelas, repetir</summary>
   ${field(type === 'in' ? 'Cai em' : 'Pago com', `<select name="pay">${payOpts(v.card ? 'card:' + v.card : 'acc:' + (v.acc || S.accounts[0].id))}</select>`)}
-  <div class="row"><div class="grow">${field('Parcelas', `<input type="number" name="installments" min="1" max="60" value="${v.installments || 1}">`)}</div></div>
-  <label class="chk"><input type="checkbox" name="recurring" ${v.recurring === 'monthly' ? 'checked' : ''}> Repete todo mês (conta fixa, salário, assinatura)</label>
-  <label class="chk"><input type="checkbox" name="est" ${v.est ? 'checked' : ''}> É uma estimativa</label>
-  <div class="row" style="margin-top:20px"><button class="btn grow">${t ? 'Salvar' : 'Adicionar'}</button>${t ? `<button type="button" class="btn danger" data-a="delTx" data-id="${t.id}">Excluir</button>` : ''}</div>`;
+  ${field('Parcelas (compra parcelada)', `<input type="number" name="installments" min="1" max="60" value="${v.installments || 1}" inputmode="numeric">`)}
+  <label class="chk"><input type="checkbox" name="recurring" ${v.recurring === 'monthly' ? 'checked' : ''}> Repete todo mês (aluguel, salário, assinatura)</label>
+  <label class="chk"><input type="checkbox" name="est" ${v.est ? 'checked' : ''}> O valor é uma estimativa</label></details>
+  <div class="row" style="margin-top:22px"><button class="btn grow lg">${t ? 'Salvar' : 'Adicionar'}</button>${t ? `<button type="button" class="btn danger" data-a="delTx" data-id="${t.id}">Excluir</button>` : ''}</div>`;
   openSheet(t ? 'Editar lançamento' : 'Novo lançamento', body, f => {
     const amount = parseMoney(f.amount);
-    if (!f.desc.trim() || amount <= 0) { toast('Informe a descrição e o valor.'); return false; }
-    const [kind, pid] = f.pay.split(':');
+    if (amount <= 0) { toast('Digite o valor.'); const i = $('#sheet [name=amount]'); if (i) i.focus(); return false; }
+    const cat = f.cat || (f.type === 'in' ? 'outras_in' : 'outros'), [kind, pid] = (f.pay || '').split(':');
     const rec = {
-      id: t ? t.id : uid(), type: f.type, desc: f.desc.trim(), amount, date: f.date || ymd(new Date()), cat: f.cat, acc: kind === 'acc' ? pid : null, card: kind === 'card' ? pid : null,
-      installments: f.recurring ? 1 : clamp(parseInt(f.installments) || 1, 1, 60), recurring: f.recurring ? 'monthly' : 'none', est: !!f.est, at: t ? t.at : Date.now(),
+      id: t ? t.id : uid(), type: f.type, desc: (f.desc || '').trim() || catOf(cat).n, amount, date: f.date || ymd(new Date()), cat, acc: kind === 'acc' ? pid : null, card: kind === 'card' ? pid : null,
+      installments: f.recurring ? 1 : clamp(parseInt(f.installments) || 1, 1, 60), recurring: f.recurring ? 'monthly' : 'none', est: !!f.est, at: t ? t.at : Date.now(), pid: t ? t.pid : undefined, rev: t ? true : undefined,
     };
     if (t) S.tx[S.tx.indexOf(t)] = rec; else S.tx.push(rec);
-    save(); render(); toast(t ? 'Lançamento salvo' : 'Lançamento adicionado');
+    save(); render(); toast(t ? 'Lançamento salvo' : 'Lançamento adicionado ✓');
   });
 }
 function accountForm(id) {
@@ -395,38 +404,69 @@ function donut(parts, center) {
 /* ===== telas ===== */
 function occRow(o) {
   const c = catOf(o.tx.cat), card = o.tx.card && cardById(o.tx.card);
-  return `<button class="item" data-a="editTx" data-id="${o.tx.id}"><span class="ico">${c.e}</span><span class="grow"><span class="t">${esc(o.tx.desc)}</span><span class="sub" style="display:block">${fdate(o.date)} · ${esc(c.n)}${card ? ' · ' + esc(card.name) : ''}${o.n > 1 ? ` · parcela ${o.k}/${o.n}` : ''}${o.tx.recurring === 'monthly' ? ' · todo mês' : ''}${o.tx.est ? ' · estimativa' : ''}</span></span><span class="num ${o.amount < 0 ? '' : 'ok'}">${o.amount < 0 ? '−' : '+'}${fmt(o.abs)}</span></button>`;
+  return `<button class="item" data-a="editTx" data-id="${o.tx.id}"><span class="ico">${c.e}</span><span class="grow"><span class="t">${esc(o.tx.desc)}</span><span class="sub" style="display:block">${fdate(o.date)} · ${esc(c.n)}${card ? ' · ' + esc(card.name) : ''}${o.n > 1 ? ` · parcela ${o.k}/${o.n}` : ''}${o.tx.recurring === 'monthly' ? ' · todo mês' : ''}${o.tx.est ? ' · estimativa' : ''}${needsReview(o) ? ' · <b class="warn">revisar</b>' : ''}</span></span><span class="num ${o.amount < 0 ? '' : 'ok'}">${o.amount < 0 ? '−' : '+'}${fmt(o.abs)}</span></button>`;
+}
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+function dayLabel(d) {
+  const t = new Date(); t.setHours(0, 0, 0, 0); const diff = Math.round((d - t) / 864e5);
+  if (diff === 0) return 'Hoje'; if (diff === -1) return 'Ontem'; if (diff === 1) return 'Amanhã';
+  return `${DIAS[d.getDay()][0].toUpperCase() + DIAS[d.getDay()].slice(1)}, ${d.getDate()} de ${MESL[d.getMonth()]}`;
+}
+function statusOf(m) {
+  if (m.left < 0) return { c: 'bad', t: 'Atenção', d: `Faltam ${fmtR(-m.left)} para fechar o mês. Veja o que dá para adiar.` };
+  if (m.crunch && m.crunch.k <= 3) return { c: 'warn', t: 'Fique de olho', d: `${mLong(m.crunch.i)} deve fechar ${fmtR(-m.crunch.net)} abaixo.` };
+  return { c: 'ok', t: 'Tudo certo', d: 'Os próximos meses estão equilibrados.' };
+}
+function setupSteps() {
+  return [
+    ['Cadastrar uma conta', S.accounts.length > 0, 'acc'], ['Atualizar com seus bancos', !!(S.sync && S.sync.last), 'syncFlow'],
+    ['Cadastrar seu cartão', S.cards.length > 0, 'card'], ['Criar uma meta', S.goals.length > 0, 'goal'], ['Definir limites de gasto', Object.keys(S.budgets).length > 0, 'budget'],
+  ];
+}
+function bankCard() {
+  const sy = S.sync || {}, w = sy.warn && sy.warn.length;
+  return `<div class="card"><div class="row between wrapx"><div class="grow"><h3>🏦 Bancos</h3><p class="small muted">${sy.last ? 'Atualizado em ' + esc(sy.last.split('-').reverse().join('/')) : 'Traga contas, cartões e lançamentos automaticamente.'}</p></div><button class="btn sm" data-a="syncFlow">${sy.last ? 'Atualizar agora' : 'Conectar e atualizar'}</button></div>${w ? `<p class="small warn" style="margin-top:8px">⚠ ${sy.warn.length} conexão com aviso: ${esc(sy.warn[0])}</p>` : ''}</div>`;
 }
 function vHome(m) {
-  const tp = tips(m)[0], today0 = new Date(); today0.setHours(0, 0, 0, 0);
-  const up = allOcc().filter(o => o.date >= today0 && o.i <= m.n + 1).slice(0, 7);
+  const tp = tips(m)[0], st = statusOf(m), today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  const up = allOcc().filter(o => o.date >= today0 && o.i <= m.n + 1).slice(0, 6);
   const nm = S.settings.name ? `, ${esc(S.settings.name)}` : '';
+  const daysLeft = dim(mYear(m.n), m.n % 12) - m.today.getDate() + 1, perDay = m.left > 0 ? m.left / Math.max(1, daysLeft) : 0;
+  const steps = setupSteps(), done = steps.filter(x => x[1]).length, showSetup = !S.settings.hideSetup && done < steps.length;
   const sc = m.score, rc = sc >= 70 ? 'var(--ok)' : sc >= 40 ? 'var(--warn)' : 'var(--bad)';
-  const mini = m.months.slice(0, 6), mnx = Math.max(1, ...mini.map(x => Math.abs(x.net)));
-  return `<div class="stack"><div class="row between"><div><h1>Oi${nm}! 👋</h1><div class="muted">${m.today.getDate()} de ${mLong(m.n)}</div></div></div>
-  <div class="card hero">${dog(m.mood)}<div class="bubble"><b>CARAMELO DIZ</b>${tp ? `<div class="t">${tp.title}</div><div class="small muted" style="margin-top:3px">${tp.body}</div>` : 'Au! Vamos começar?'}<div class="row" style="margin-top:10px;flex-wrap:wrap">${tp && tp.act ? `<button type="button" class="btn sm" data-a="tipAct" data-i="0">${tp.act.l}</button>` : ''}<button type="button" class="btn sm sec" data-a="goto" data-v="tips">Mais dicas</button></div></div></div>
-  <div class="grid g3"><div class="card kpi"><div class="l">Na conta hoje</div><div class="v num">${fmt(m.saldo)}</div><div class="small muted">${S.accounts.length} ${S.accounts.length === 1 ? 'conta' : 'contas'}</div></div>
-  <div class="card kpi"><div class="l">Sobram depois das contas</div><div class="v num ${m.left < 0 ? 'bad' : 'ok'}">${fmt(m.left)}</div><div class="small muted">em ${mLong(m.n)}, com tudo que ainda vai cair</div></div>
-  <div class="card kpi"><div class="l">Guardado e investido</div><div class="v num">${fmt(Math.max(m.invTotal, m.rs))}</div><div class="small muted">reserva: ${m.rsMonths.toFixed(1).replace('.', ',')} ${m.target ? `de ${m.mult} meses` : 'meses'}</div></div></div>
-  <div class="grid g2"><div class="card"><div class="row between"><h2>O que ainda vai cair</h2><button class="btn sm sec" data-a="goto" data-v="tx">Ver tudo</button></div>
-  <div class="list" style="margin-top:6px">${up.length ? up.map(occRow).join('') : '<div class="empty">Nada agendado. Adicione lançamentos com o botão +.</div>'}</div></div>
-  <div class="stack"><div class="card"><div class="row"><div class="ring" style="--p:${sc};--rc:${rc}"><div><b class="num" style="font-size:1.4rem">${sc}</b><span class="small muted">de 100</span></div></div><div class="grow"><h3>Saúde financeira</h3><p class="small muted">Mistura sobra do mês, reserva, meses no azul e limites respeitados.</p></div></div></div>
-  <div class="card"><div class="row between"><h3>Próximos meses</h3><button class="btn sm sec" data-a="goto" data-v="proj">12 meses</button></div>
-  <div style="display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:12px">${mini.map(x => `<div style="flex:1;text-align:center"><div style="height:${Math.max(4, Math.abs(x.net) / mnx * 60)}px;background:${x.net < 0 ? 'var(--bad)' : 'var(--ok)'};border-radius:6px;opacity:.85"></div><div class="small muted" style="margin-top:4px">${mLabel(x.i)}</div></div>`).join('')}</div>
-  ${m.crunch ? `<p class="small warn" style="margin-top:8px">Em ${mLong(m.crunch.i)} o mês fecha ${fmtR(-m.crunch.net)} abaixo.</p>` : '<p class="small ok" style="margin-top:8px">Nenhum mês fecha no vermelho. 🎉</p>'}</div></div></div></div>`;
+  return `<div class="stack"><div><h1>Olá${nm}! 👋</h1><p class="muted">${m.today.getDate()} de ${mLong(m.n)}, ${mYear(m.n)}</p></div>
+  <div class="card status ${st.c}"><div class="row between wrapx"><span class="pill ${st.c}">${st.c === 'ok' ? '✓' : '!'} ${st.t}</span><span class="small muted">${st.d}</span></div>
+  <div class="hn">${fmt(m.left)}</div><div class="hl">ainda dá para gastar em ${mLong(m.n)}</div>
+  <p class="small muted">${m.left > 0 ? `Cerca de <b>${fmtR(perDay)} por dia</b> até o fim do mês. ` : ''}É o saldo das suas contas hoje (${fmt(m.saldo)}) menos tudo que ainda vai sair neste mês.</p></div>
+  ${tp ? `<div class="card caramelo">${dog(m.mood, 'sm')}<div class="grow"><b class="small acc">CARAMELO DIZ</b><div class="t">${tp.title}</div><div class="small muted">${tp.body}</div><div class="row wrapx" style="margin-top:10px;gap:8px">${tp.act ? `<button type="button" class="btn sm" data-a="tipAct" data-i="0">${tp.act.l}</button>` : ''}<button type="button" class="btn sm sec" data-a="goto" data-v="tips">Ver todas as dicas</button></div></div></div>` : ''}
+  ${showSetup ? `<div class="card"><div class="row between"><div><h3>Primeiros passos</h3><p class="small muted">${done} de ${steps.length} concluídos</p></div><button class="btn sm ghost" data-a="hideSetup" aria-label="Ocultar">Ocultar</button></div><div class="bar" style="margin:10px 0"><i style="width:${done / steps.length * 100}%"></i></div>
+  <div class="list">${steps.map(([l, ok, a]) => `<button class="item ck ${ok ? 'done' : ''}" ${ok ? 'disabled' : `data-a="${a}"`}><span class="tick">${ok ? '✓' : ''}</span><span class="grow t">${l}</span>${ok ? '' : '<span class="muted">›</span>'}</button>`).join('')}</div></div>` : ''}
+  <div class="grid kp3"><div class="card kpi"><div class="l">Na conta hoje</div><div class="v num">${fmt(m.saldo)}</div></div><div class="card kpi"><div class="l">Guardado e investido</div><div class="v num">${fmt(Math.max(m.invTotal, m.rs))}</div></div><div class="card kpi"><div class="l">Reserva de emergência</div><div class="v num">${m.rsMonths.toFixed(1).replace('.', ',')} <span class="small muted">${m.target ? `de ${m.mult} meses` : 'meses'}</span></div></div></div>
+  <div class="grid g2"><div class="card"><div class="row between"><h2>Próximas contas</h2><button class="btn sm sec" data-a="goto" data-v="tx">Ver tudo</button></div>
+  <div class="list" style="margin-top:6px">${up.length ? up.map(occRow).join('') : '<div class="empty">Nada agendado ainda.<br><button class="btn sm" style="margin-top:12px" data-a="newTx">+ Lançar agora</button></div>'}</div></div>
+  <div class="stack">${bankCard()}<div class="card"><div class="row"><div class="ring" style="--p:${sc};--rc:${rc}"><div><b class="num" style="font-size:1.4rem">${sc}</b><span class="small muted">de 100</span></div></div><div class="grow"><h3>Saúde financeira</h3><p class="small muted">${sc >= 70 ? 'Muito bem! Continue assim.' : sc >= 40 ? 'Está no caminho. Veja as dicas para subir.' : 'Precisa de atenção. As dicas mostram por onde começar.'}</p></div></div></div></div></div>
+  ${how('<b>Ainda dá para gastar</b> mostra o que sobra do seu saldo depois de pagar o que ainda vai cair neste mês. <b>Futuro</b> mostra os próximos 12 meses. <b>Planejar</b> simula compras e cuida da reserva e das metas. Toque no botão <b>Lançar</b> para registrar um gasto ou uma entrada.', 'Como funciona o app?')}</div>`;
 }
+const needsReview = o => !o.tx.rev && o.tx.at === 0 && (o.tx.cat === 'outros' || o.tx.cat === 'outras_in');
 function vTx(m) {
-  const i = m.n + UI.off, occ = allOcc().filter(o => o.i === i && (UI.flt === 'all' || (UI.flt === 'in') === o.amount > 0) && (!UI.q || o.tx.desc.toLowerCase().includes(UI.q.toLowerCase())));
-  const all = allOcc().filter(o => o.i === i), inn = sum(all.filter(o => o.amount > 0), o => o.amount), out = sum(all.filter(o => o.amount < 0), o => -o.amount);
-  return `<div class="stack"><div class="row between"><h1>Gastos</h1><div class="row"><button class="btn sm sec" data-a="off" data-d="-1" aria-label="Mês anterior">‹</button><b style="min-width:110px;text-align:center">${mLong(i)} ${mYear(i)}</b><button class="btn sm sec" data-a="off" data-d="1" aria-label="Próximo mês">›</button></div></div>
-  <div class="grid g3"><div class="card kpi"><div class="l">Entradas</div><div class="v num ok">${fmt(inn)}</div></div><div class="card kpi"><div class="l">Saídas</div><div class="v num">${fmt(out)}</div></div><div class="card kpi"><div class="l">${UI.off === 0 ? 'Sobra do mês' : 'Sobra'}</div><div class="v num ${inn - out < 0 ? 'bad' : 'ok'}">${fmt(inn - out)}</div></div></div>
-  <div class="card"><div class="row wrapx"><div class="seg grow" style="max-width:300px">${[['all', 'Todos'], ['in', 'Entradas'], ['out', 'Saídas']].map(([k, l]) => `<button type="button" data-a="flt" data-f="${k}" class="${UI.flt === k ? 'on' : ''}">${l}</button>`).join('')}</div><input id="q" class="grow" style="max-width:260px" placeholder="Buscar…" value="${esc(UI.q)}" aria-label="Buscar"></div>
-  <div class="list" id="txlist" style="margin-top:8px">${txList(occ)}</div></div></div>`;
+  const i = m.n + UI.off, all = allOcc().filter(o => o.i === i), rv = all.filter(needsReview).length;
+  const occ = all.filter(o => (UI.flt === 'all' || (UI.flt === 'review' ? needsReview(o) : (UI.flt === 'in') === o.amount > 0)) && (!UI.q || o.tx.desc.toLowerCase().includes(UI.q.toLowerCase())));
+  const inn = sum(all.filter(o => o.amount > 0), o => o.amount), out = sum(all.filter(o => o.amount < 0), o => -o.amount);
+  return `<div class="stack"><div class="row between"><h1>Gastos</h1><div class="row"><button class="btn sm sec" data-a="off" data-d="-1" aria-label="Mês anterior">‹</button><b style="min-width:116px;text-align:center">${mLong(i)} ${mYear(i)}</b><button class="btn sm sec" data-a="off" data-d="1" aria-label="Próximo mês">›</button></div></div>
+  <div class="card sum3"><div><span class="small muted">Entrou</span><b class="num ok">${fmt(inn)}</b></div><div><span class="small muted">Saiu</span><b class="num">${fmt(out)}</b></div><div><span class="small muted">Sobra</span><b class="num ${inn - out < 0 ? 'bad' : 'ok'}">${fmt(inn - out)}</b></div></div>
+  ${rv ? `<button class="card flat revbtn" data-a="flt" data-f="review">🏷️ <span class="grow"><b>${rv} lançamento${rv > 1 ? 's' : ''} para revisar</b><span class="small muted" style="display:block">Importados sem categoria certa. Toque para conferir.</span></span><span class="muted">›</span></button>` : ''}
+  <div class="row wrapx"><div class="seg" style="flex:1 1 100%">${[['all', 'Todos'], ['in', 'Entradas'], ['out', 'Saídas']].map(([k, l]) => `<button type="button" data-a="flt" data-f="${k}" class="${UI.flt === k ? 'on' : ''}">${l}</button>`).join('')}</div><input id="q" style="flex:1 1 100%" placeholder="🔍 Buscar por nome…" value="${esc(UI.q)}" aria-label="Buscar"></div>
+  ${UI.flt === 'review' ? '<p class="small muted">Mostrando só os que precisam de revisão. Abra cada um para escolher a categoria certa. <button class="chip" data-a="flt" data-f="all">Mostrar todos</button></p>' : ''}
+  <div id="txlist">${txList(occ)}</div></div>`;
 }
-const txList = occ => occ.length ? [...occ].sort((a, b) => b.date - a.date).map(occRow).join('') : '<div class="empty">Nenhum lançamento aqui. Toque no + para adicionar. 🐾</div>';
+function txList(occ) {
+  if (!occ.length) return '<div class="card empty">Nenhum lançamento aqui.<br><button class="btn sm" style="margin-top:12px" data-a="newTx">+ Lançar agora</button></div>';
+  const g = new Map(); [...occ].sort((a, b) => b.date - a.date).forEach(o => { const k = ymd(o.date); (g.get(k) || g.set(k, []).get(k)).push(o); });
+  return [...g.entries()].map(([k, items]) => { const d = parseYmd(k), tot = sum(items.filter(o => o.amount < 0), o => o.abs); return `<div class="dayh"><span>${dayLabel(d)}</span>${tot ? `<span class="muted small">−${fmt(tot)}</span>` : ''}</div><div class="card list" style="padding-block:4px">${items.map(occRow).join('')}</div>`; }).join('');
+}
 function vProj(m) {
   const mo = m.months[UI.k] || m.months[0], items = [...mo.items].sort((a, b) => b.abs - a.abs).slice(0, 8), r = reasonOf(mo);
-  return `<div class="stack"><div><h1>Próximos 12 meses</h1><p class="muted">O que vai cair, o que vai sobrar. Toque num mês para ver os detalhes.</p></div>
+  return `<div class="stack"><div><h1>Próximos 12 meses</h1><p class="muted">O que vai cair, o que vai sobrar. Toque num mês para ver os detalhes.</p>${how('Cada barra é um mês. A parte colorida mostra o que vai sair: azul são as contas fixas, laranja as parcelas e verde os gastos avulsos. O tracejado é o quanto entra. Quando a barra passa do tracejado, o mês fecha no vermelho (o nome do mês fica vermelho).')}</div>
   <div class="card"><div class="legend" style="margin-bottom:8px"><span><i style="background:var(--c1)"></i>Contas fixas</span><span><i style="background:var(--c2)"></i>Parcelas</span><span><i style="background:var(--c3)"></i>Avulsas</span><span>┅ Entradas</span></div>${barChart(m.months, UI.k)}</div>
   <div class="grid g2"><div class="card"><div class="row between"><h2>${mLong(mo.i)} ${mYear(mo.i)}</h2>${mo.net < 0 ? '<span class="pill bad">fecha abaixo</span>' : '<span class="pill ok">no azul</span>'}</div>
   <div class="grid" style="grid-template-columns:1fr 1fr;margin:10px 0"><div><div class="small muted">Entradas</div><div class="num ok">${fmt(mo.inc)}</div></div><div><div class="small muted">Saídas</div><div class="num">${fmt(mo.out)}</div></div><div><div class="small muted">Sobra do mês${UI.k === 0 ? ' (mês corrente)' : ''}</div><div class="num">${pillNet(mo.net)}</div></div><div><div class="small muted">Saldo projetado</div><div class="num ${mo.saldo < 0 ? 'bad' : ''}">${fmt(mo.saldo)}</div></div></div>
@@ -478,7 +518,7 @@ function vRes(m) {
   const planTot = mo + sum(goals, x => x.need), avail = Math.max(0, m.avgNet);
   const cut = planTot > avail ? planTot - avail : 0, topWant = Object.entries(m.catTotals).filter(([c]) => catOf(c).g === 'wants').sort((a, b) => b[1] - a[1])[0];
   return `<div class="stack"><div class="card"><div class="row between"><h2>Reserva de emergência</h2><span class="pill">${fmtR(mo)} por mês</span></div>
-  <p class="muted small" style="margin:4px 0 12px">${fmtR(m.rs)} guardados cobrem ${m.rsMonths.toFixed(1).replace('.', ',')} ${m.rsMonths === 1 ? 'mês' : 'meses'} de despesas essenciais (${fmtR(m.essential)}).</p>
+  ${how('Reserva de emergência é o dinheiro para imprevistos. A meta é guardar 3 meses das despesas essenciais (6 se sua renda varia). Cada quadradinho é um mês de reserva. Metas são sonhos com valor e prazo: o app calcula quanto guardar por mês.')}<p class="muted small" style="margin:4px 0 12px">${fmtR(m.rs)} guardados cobrem ${m.rsMonths.toFixed(1).replace('.', ',')} ${m.rsMonths === 1 ? 'mês' : 'meses'} de despesas essenciais (${fmtR(m.essential)}).</p>
   <div class="cells">${Array.from({ length: cells }, (_, j) => `<i><b style="transform:scaleX(${clamp(m.rsMonths - j, 0, 1)})"></b></i>`).join('')}</div>
   <p class="small muted" style="margin-top:10px">${falta > 0 ? (mo > 0 ? `No ritmo de ${fmtR(mo)} por mês, faltam ${Math.ceil(falta / mo)} meses para ${cells} meses de reserva (${fmtR(tgt)}).` : `Faltam ${fmtR(falta)} para ${cells} meses (${fmtR(tgt)}). Defina quanto guardar por mês.`) : 'Meta da reserva alcançada! 🎉'} ${S.settings.income === 'variable' ? 'Seis meses porque sua renda varia.' : 'Três meses é a sugestão inicial para renda fixa.'}</p>
   <div class="row wrapx" style="margin-top:12px"><button class="btn sm" data-a="aporte" data-k="res">Guardar dinheiro</button><button class="btn sm sec" data-a="resMonthly">Valor por mês</button></div></div>
@@ -588,10 +628,9 @@ function vSet() {
   ${field('Tema', `<select name="theme">${[['auto', 'Automático'], ['dark', 'Escuro'], ['light', 'Claro']].map(([k, l]) => `<option value="${k}" ${s.theme === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
   <div class="row"><div class="grow">${field('Selic (% ao ano)', `<input name="selic" inputmode="decimal" value="${String(s.selic).replace('.', ',')}">`)}</div><div class="grow">${field('TR (% ao ano)', `<input name="tr" inputmode="decimal" value="${String(s.tr).replace('.', ',')}">`)}</div></div>
   <button class="btn" style="margin-top:16px">Salvar ajustes</button></form></div>
-  <div class="card"><h2>Conexão com os bancos</h2><p class="small muted">Busca contas, cartões, parcelas e investimentos pelo seu servidor (Meu Pluggy). Só funciona quando o app é aberto pelo seu endereço (Vercel), não no link de demonstração.</p>
-  ${field('Senha de acesso', `<input id="syncpw" type="password" autocomplete="current-password">`)}
-  <div class="row wrapx" style="margin-top:12px"><button type="button" class="btn sec" data-a="syncLogin">Entrar</button><button type="button" class="btn" data-a="syncNow">Sincronizar agora</button><button type="button" class="btn ghost" data-a="syncOut">Sair</button></div>
-  <p class="small muted" id="syncst" style="margin-top:10px">${S.sync && S.sync.last ? 'Última sincronização: ' + esc(S.sync.last) : 'Ainda não sincronizado.'}</p></div>
+  <div class="card"><h2>Conexão com os bancos</h2><p class="small muted">Busca contas, cartões, parcelas e investimentos pelo seu servidor (Meu Pluggy). Só funciona no endereço do seu app (Vercel).</p>
+  <div class="row wrapx" style="margin-top:12px"><button type="button" class="btn" data-a="syncFlow">Atualizar agora</button><button type="button" class="btn ghost" data-a="syncOut">Sair da conexão</button></div>
+  <p class="small muted" style="margin-top:10px">${S.sync && S.sync.last ? 'Última atualização: ' + esc(S.sync.last.split('-').reverse().join('/')) : 'Ainda não atualizado.'}</p></div>
   <div class="card"><h2>Como calculamos</h2><div class="stack small muted"><p><b class="tx">Sobra do mês</b> = entradas − saídas do mês, no mês em que o dinheiro sai da conta.</p><p>Cartão de crédito: a compra ou parcela entra no mês em que a fatura vence. Compras depois do fechamento vão para a fatura seguinte.</p><p>Parcelas entram com o valor de cada parcela, nunca o total de novo. Guardar na reserva não é gasto, só muda o dinheiro de lugar.</p><p>Os valores ficam em centavos inteiros, sem arredondamento de ponto flutuante. As dicas e respostas são calculadas por regras no seu aparelho; o Caramelo não é consultor financeiro nem indica produtos, e nenhum resultado é garantido.</p></div></div></div>`;
 }
 function vMore(m) {
@@ -714,8 +753,9 @@ const A = {
   goto: d => { UI.view = d.v; if (d.sub) UI.sub[d.v] = d.sub; UI.off = 0; render(); scrollTo(0, 0); },
   nav: d => A.goto(d), sub: d => { UI.sub[d.g] = d.s; UI.off = 0; render(); },
   closeSheet, newTx: () => txForm(), editTx: d => txForm(d.id),
-  txType: (d, el) => { const f = el.closest('form'); f.type.value = d.t; f.querySelectorAll('.seg button').forEach(b => { b.className = b.dataset.t === d.t ? 'on ' + (d.t === 'in' ? 'in' : '') : ''; }); f.cat.innerHTML = catOpts(d.t, d.t === 'in' ? 'salario' : 'mercado'); },
-  delTx: d => confirmBox('Excluir este lançamento?', () => { S.tx = S.tx.filter(t => t.id !== d.id); save(); closeSheet(); render(); toast('Lançamento excluído'); }),
+  txType: (d, el) => { const f = el.closest('form'); f.type.value = d.t; f.querySelectorAll('.seg button').forEach(b => { b.className = b.dataset.t === d.t ? 'on ' + (d.t === 'in' ? 'in' : '') : ''; }); $('#catchips').innerHTML = catChips(d.t, d.t === 'in' ? 'salario' : 'mercado'); },
+  dateQ: (d, el) => { const x = new Date(); x.setDate(x.getDate() + +d.d); el.closest('form').date.value = ymd(x); },
+  delTx: d => { const t = S.tx.find(x => x.id === d.id); S.tx = S.tx.filter(x => x.id !== d.id); save(); closeSheet(); render(); toast('Lançamento excluído', { label: 'Desfazer', fn: () => { if (t) { S.tx.push(t); save(); render(); } } }); },
   off: d => { UI.off = clamp(UI.off + +d.d, -12, 11); render(); }, flt: d => { UI.flt = d.f; render(); },
   pickMonth: d => { UI.k = +d.k; render(); },
   tipAct: d => { const t = tips(M)[+d.i]; if (t && t.act) A[t.act.a] ? A[t.act.a](t.act.d || {}) : 0; },
@@ -781,30 +821,33 @@ function applySync(d) {
   });
   S.sync.last = ymd(new Date()); save(); render(); return n;
 }
-const setSt = t => { const e = $('#syncst'); if (e) e.textContent = t; };
-async function syncLogin() {
-  const pw = $('#syncpw').value; if (!pw) return toast('Digite a senha.');
-  setSt('Entrando…');
-  try {
-    const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: pw }) });
-    const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Erro ' + r.status);
-    $('#syncpw').value = ''; setSt('Login feito. Toque em Sincronizar agora.'); toast('Login feito 🐾');
-  } catch (e) { setSt('Não foi possível entrar: ' + e.message); }
+let syncing = false;
+function syncFail(msg) { syncing = false; render(); toast(msg); }
+function loginSheet() {
+  openSheet('Entrar para atualizar', `<p class="muted small">Digite a senha do seu app para buscar os dados dos bancos. Você fica conectado por 30 dias neste aparelho.</p>${field('Senha', '<input name="pw" type="password" autocomplete="current-password" required>')}<button class="btn block lg" style="margin-top:18px">Entrar e atualizar</button>`, f => {
+    if (!f.pw) { toast('Digite a senha.'); return false; }
+    fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: f.pw }) })
+      .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Erro ' + r.status); closeSheet(); syncFlow(); })
+      .catch(e => toast('Não deu para entrar: ' + e.message));
+    return false;
+  });
 }
-async function syncNow() {
-  setSt('Sincronizando…');
-  try {
-    const r = await fetch('/api/sync' + (S.sync && S.sync.last ? '?since=' + S.sync.last : ''));
-    const d = await r.json().catch(() => ({}));
-    if (r.status === 401) throw new Error('faça login antes (digite a senha e toque em Entrar).');
-    if (!r.ok) throw new Error(d.error || 'Erro ' + r.status);
-    const n = applySync(d);
-    toast(`Sincronizado: ${n.tx} lançamentos novos${d.warnings && d.warnings.length ? ' (' + d.warnings.length + ' aviso)' : ''}`);
-    if (d.warnings && d.warnings.length) alert('Avisos:\n' + d.warnings.join('\n'));
-  } catch (e) { setSt('Não foi possível sincronizar: ' + e.message); toast('Falha ao sincronizar'); }
+async function syncFlow() {
+  if (syncing) return; syncing = true;
+  document.querySelectorAll('[data-a=syncFlow]').forEach(b => { b.disabled = true; b.textContent = 'Atualizando…'; });
+  let r, d = null;
+  try { r = await fetch('/api/sync' + (S.sync && S.sync.last ? '?since=' + S.sync.last : '')); d = await r.json().catch(() => null); }
+  catch (e) { return syncFail('Sem conexão com o servidor. Isso só funciona no endereço do seu app (Vercel).'); }
+  if (r.status === 401) { syncing = false; render(); return loginSheet(); }
+  if (r.status === 404 || !d) return syncFail('Esta função só existe no endereço do seu servidor (Vercel), não nesta versão de demonstração.');
+  if (!r.ok) return syncFail(d.error || 'O servidor respondeu com erro ' + r.status);
+  const n = applySync(d); syncing = false;
+  S.sync.warn = d.warnings || []; save(); render();
+  toast(n.tx ? `Pronto! ${n.tx} lançamento${n.tx > 1 ? 's' : ''} novo${n.tx > 1 ? 's' : ''} ✓` : 'Tudo em dia, nada novo ✓');
 }
-A.syncLogin = syncLogin; A.syncNow = syncNow;
-A.syncOut = async () => { try { await fetch('/api/logout', { method: 'POST' }); } catch (e) { /* offline */ } setSt('Você saiu.'); toast('Saiu da conexão'); };
+A.syncFlow = syncFlow; A.syncNow = syncFlow;
+A.syncOut = async () => { try { await fetch('/api/logout', { method: 'POST' }); } catch (e) { /* offline */ } toast('Você saiu da conexão com os bancos'); };
+A.hideSetup = () => { S.settings.hideSetup = true; save(); render(); };
 
 /* ===== render raiz ===== */
 function render() {
@@ -814,7 +857,7 @@ function render() {
   if (!S.settings.onboarded && !S.tx.length && !S.accounts.length) { UI.ob = { step: 0, d: { income: 'fixed' } }; app.innerHTML = obHtml(); return; }
   M = analyze();
   const V = { home: vHome, tx: vTx, proj: vProj, plan: vPlan, tips: vTips, more: vMore }[UI.view] || vHome;
-  app.innerHTML = `<nav class="nav" aria-label="Principal"><div class="brand">${dog('happy', 'sm')}<span>Caramelo</span></div>${NAV.map(([k, l, i]) => `<button data-a="nav" data-v="${k}" class="${UI.view === k ? 'on' : ''}" aria-label="${l}">${ico(i)}<span>${l}</span></button>`).join('')}</nav><main class="wrap">${V(M)}</main><button class="fab" data-a="newTx" aria-label="Novo lançamento">${ico('plus')}</button>`;
+  app.innerHTML = `<nav class="nav" aria-label="Principal"><div class="brand">${dog('happy', 'sm')}<span>Caramelo</span></div>${NAV.map(([k, l, i]) => `<button data-a="nav" data-v="${k}" class="${UI.view === k ? 'on' : ''}" aria-label="${l}">${ico(i)}<span>${l}</span></button>`).join('')}</nav><main class="wrap">${V(M)}</main><button class="fab" data-a="newTx" aria-label="Novo lançamento">${ico('plus')}<span>Lançar</span></button>`;
   scrollTo(0, sy);
 }
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || !A[el.dataset.a]) return; if (el.tagName === 'BUTTON' && el.type !== 'submit') e.preventDefault(); A[el.dataset.a](el.dataset, el); });

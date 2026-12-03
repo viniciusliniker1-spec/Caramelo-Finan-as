@@ -101,3 +101,60 @@ svg text{font-family:var(--font)}
 .tip h3{margin-bottom:3px}
 hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .ob .dog{margin:0 auto}
+/* ===== UX v2 ===== */
+:root{--r:20px;--shadow:0 1px 2px rgba(0,0,0,.06),0 6px 18px rgba(0,0,0,.05)}
+:root[data-theme=dark]{--shadow:none}
+body{font-size:16px;line-height:1.5}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:10px}
+.card{box-shadow:var(--shadow)}
+.btn{min-height:46px}.btn.sm{min-height:38px}.btn.lg{min-height:52px;font-size:1.05rem}
+input,select{min-height:48px;font-size:1rem}
+.tab{min-height:42px;display:inline-flex;align-items:center}
+.nav button{min-height:52px}.nav button.on{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.nav button span{font-size:.7rem}
+@media(min-width:900px){.nav button span{font-size:.95rem}}
+.acc{color:var(--acc)}
+.muted{color:var(--mut)}
+/* botão Lançar */
+.fab{width:auto;height:54px;padding:0 22px 0 16px;border-radius:99px;gap:8px;grid-auto-flow:column;font-weight:800}
+.fab svg{width:24px;height:24px}.fab:hover{transform:scale(1.04)}
+/* status / número principal */
+.status{border-left:6px solid var(--ok)}.status.warn{border-left-color:var(--warn)}.status.bad{border-left-color:var(--bad)}
+.hn{font-family:var(--disp);font-weight:800;font-size:clamp(2.3rem,9vw,3.4rem);line-height:1.05;margin-top:12px;font-variant-numeric:tabular-nums}
+.status.bad .hn{color:var(--bad)}.hl{font-weight:600;margin-bottom:6px}
+.caramelo{display:flex;gap:14px;align-items:flex-start}
+.caramelo .dog{margin-top:2px}
+.sum3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.sum3 div{display:grid;gap:2px}.sum3 b{font-size:1.2rem}
+/* passos */
+.ck{padding:13px 0;min-height:52px}.ck.done{opacity:.55}.ck.done .t{text-decoration:line-through}
+.tick{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:.85rem;font-weight:800;flex:none}
+.ck.done .tick{background:var(--ok);border-color:var(--ok);color:#fff}
+/* revisão */
+.revbtn{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border-left:6px solid var(--warn)}
+/* lista por dia */
+.dayh{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;margin:18px 4px 8px}
+.dayh:first-child{margin-top:4px}
+.card.list>.item{min-height:58px}
+/* ajuda */
+.how{background:var(--s2);border-radius:14px;padding:12px 16px}.how summary{cursor:pointer;font-weight:700;color:var(--mut)}.how p{margin-top:8px;color:var(--mut);font-size:.92rem}
+details.more{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}details.more summary{cursor:pointer;font-weight:700;color:var(--acc);min-height:40px;display:flex;align-items:center}
+/* formulário rápido */
+label.amt{font-size:.85rem;margin-top:16px}
+.amtbox{display:flex;align-items:center;gap:8px;background:var(--s2);border:2px solid var(--line);border-radius:16px;padding:6px 16px;margin-top:6px}
+.amtbox:focus-within{border-color:var(--acc)}
+.amtbox b{font-family:var(--disp);font-size:1.4rem;color:var(--mut)}
+.amtbox input{border:0;background:none;font-family:var(--disp);font-weight:800;font-size:2rem;padding:6px 0;min-height:56px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.cc{position:relative;margin:0;display:inline-block}
+.cc input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.cc span{display:inline-block;padding:9px 14px;border-radius:99px;background:var(--s2);border:2px solid transparent;color:var(--tx);font-size:.92rem;font-weight:600;cursor:pointer}
+.cc input:checked+span{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,var(--s2))}
+.cc input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.sheet{padding-bottom:max(28px,env(safe-area-inset-bottom))}
+/* toast com ação */
+.toast{display:flex;gap:14px;align-items:center;bottom:96px}
+.toast button{background:none;color:var(--acc);font-weight:800;text-decoration:underline;padding:4px}
+:root[data-theme=light] .toast button{color:var(--bg);filter:brightness(1.3)}
+@media(min-width:900px){.toast{bottom:40px}}
+.btn:disabled{opacity:.6;cursor:wait}
+.kp3{grid-template-columns:repeat(3,1fr);gap:10px}.kp3 .card{padding:14px 12px}.kp3 .kpi .l{font-size:.75rem}.kp3 .kpi .v{font-size:clamp(1rem,4.6vw,1.5rem)}
