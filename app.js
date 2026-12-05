@@ -840,26 +840,48 @@ function vMore(m) {
 
 /* ===== dados de exemplo ===== */
 function loadDemo() {
-  const d = new Date(), y = d.getFullYear(), m0 = d.getMonth(), base = nowIdx() - 3, bd = day => ymd(dateOf(base, day)), at = Date.now() - 1e7;
-  const ac = uid(), cd = uid(), T = (o) => S.tx.push({ id: uid(), type: 'out', installments: 1, recurring: 'none', est: false, acc: ac, card: null, at, ...o });
+  const d = new Date(), y = d.getFullYear(), m0 = d.getMonth(), n0 = nowIdx(), base = n0 - 3, bd = day => ymd(dateOf(base, day)), at = Date.now() - 1e7;
+  const ac = uid(), c1 = uid(), c2 = uid(), T = (o) => S.tx.push({ id: uid(), type: 'out', installments: 1, recurring: 'none', est: false, acc: ac, card: null, at, ...o });
   const keep = S.settings.name; S = DEF(); S.settings.name = keep; S.settings.onboarded = true;
-  S.accounts = [{ id: ac, name: 'Conta principal', initial: 482100, since: Date.now() }];
-  S.cards = [{ id: cd, name: 'Cartão principal', closeDay: 5, dueDay: 12, limit: 800000 }];
+  S.accounts = [{ id: ac, name: 'Banco Azul · Conta Corrente', initial: 482100, since: Date.now() }];
+  S.cards = [{ id: c1, name: 'Banco Azul · Visa Gold', closeDay: 5, dueDay: 12, limit: 1200000 }, { id: c2, name: 'Banco Verde · Mastercard', closeDay: 20, dueDay: 27, limit: 600000 }];
+  // fixas e entradas
   T({ type: 'in', desc: 'Salário', amount: 560000, date: bd(5), cat: 'salario', recurring: 'monthly' });
-  T({ desc: 'Aluguel', amount: 145000, date: bd(5), cat: 'moradia', recurring: 'monthly' });
-  T({ desc: 'Plano de saúde', amount: 41200, date: bd(10), cat: 'saude', recurring: 'monthly' });
-  T({ desc: 'Luz e internet', amount: 38000, date: bd(20), cat: 'contas', recurring: 'monthly', est: true });
-  T({ desc: 'Mercado', amount: 115000, date: bd(25), cat: 'mercado', recurring: 'monthly', est: true });
-  T({ desc: 'Transporte', amount: 42000, date: bd(15), cat: 'transporte', recurring: 'monthly', est: true });
-  T({ desc: 'Lazer e saídas', amount: 22000, date: bd(22), cat: 'lazer', recurring: 'monthly', est: true });
-  [['Netflix', 4490], ['Spotify', 2190], ['Prime Video', 5290]].forEach(([n, v]) => T({ desc: n, amount: v, date: bd(8), cat: 'assinaturas', recurring: 'monthly', acc: null, card: cd }));
-  T({ desc: 'Delivery', amount: 38000, date: bd(18), cat: 'delivery', recurring: 'monthly', est: true, acc: null, card: cd });
-  T({ desc: 'Notebook', amount: 466800, date: bd(3), cat: 'compras', installments: 12, acc: null, card: cd });
-  T({ desc: 'IPVA', amount: 112000, date: `${y + 1}-01-10`, cat: 'impostos', est: true });
+  T({ type: 'in', desc: 'Freela de design', amount: 120000, date: ymd(dateOf(n0, Math.min(d.getDate(), 8))), cat: 'extra', source: 'pluggy', pid: 'demo-in1' });
+  T({ desc: 'Aluguel', amount: 145000, date: bd(5), cat: 'moradia', seg: 'casa', segSrc: 'user', recurring: 'monthly' });
+  T({ desc: 'Plano de saúde', amount: 41200, date: bd(10), cat: 'saude', seg: 'saude', segSrc: 'user', recurring: 'monthly' });
+  T({ desc: 'Luz e internet', amount: 38000, date: bd(20), cat: 'contas', seg: 'serv', segSrc: 'user', recurring: 'monthly', est: true });
+  T({ desc: 'Condomínio', amount: 52000, date: bd(9), cat: 'moradia', seg: 'casa', segSrc: 'user', recurring: 'monthly' });
+  T({ desc: 'IPVA', amount: 112000, date: `${y + 1}-01-10`, cat: 'impostos', seg: 'imp', segSrc: 'user', est: true });
+  // Pix e débitos (conta corrente), com CNPJ de exemplo
+  [[2, 'Pix Padaria Boa Massa', 3200, 'rest', '11222333000181'], [6, 'Pix Feira do Bairro', 8400, 'super', ''], [9, 'Pix Barbearia Fio', 6000, 'serv', '']].forEach(([dd, desc, v, sg, cnpj]) => T({ desc, amount: v, date: ymd(dateOf(n0, Math.min(d.getDate(), dd))), cat: segOf(sg).cat, seg: sg, segSrc: cnpj ? 'cnpj' : 'name', source: 'pluggy', pid: 'demo-' + uid(), cnpj, status: 'posted' }));
+  S.cnpjCache = { '11222333000181': { nome: 'PADARIA BOA MASSA LTDA', fantasia: 'Padaria Boa Massa', cnae: '5611201', cnaeDescricao: 'Restaurantes e similares' } };
+  // compras no cartão: [cartão, meses atrás, dia, descrição, valor, segmento, mcc]
+  const P = [
+    [c1, 3, 8, 'Supermercado Pão', 41200, 'super', '5411'], [c1, 3, 14, 'iFood *Pizzaria', 7890, 'deliv', '5812'], [c1, 3, 21, 'Posto Shell', 18000, 'comb', '5541'], [c1, 3, 27, 'Drogaria Rosa', 9450, 'saude', '5912'],
+    [c1, 2, 3, 'Uber *Trip', 3890, 'transp', '4121'], [c1, 2, 9, 'Supermercado Pão', 47850, 'super', '5411'], [c1, 2, 16, 'Cinema Cinépolis', 8800, 'lazer', '7832'], [c1, 2, 23, 'Renner', 29900, 'vest', '5651'], [c1, 2, 28, 'Posto Shell', 17500, 'comb', '5541'],
+    [c1, 1, 4, 'iFood *Burger', 6490, 'deliv', '5812'], [c1, 1, 10, 'Supermercado Pão', 52300, 'super', '5411'], [c1, 1, 15, 'Amazon Marketplace', 18990, 'compras', '5942'], [c1, 1, 19, 'Restaurante Sabor', 14200, 'rest', '5812'], [c1, 1, 26, 'Drogaria Rosa', 12780, 'saude', '5912'],
+    [c1, 0, 1, 'Uber *Trip', 2790, 'transp', '4121'], [c1, 0, 2, 'Posto Shell', 19000, 'comb', '5541'], [c1, 0, 3, 'Supermercado Pão', 43600, 'super', '5411'], [c1, 0, 4, 'iFood *Sushi', 11890, 'deliv', '5812'],
+    [c2, 3, 6, 'Smart Fit', 12990, 'lazer', '7997'], [c2, 3, 18, 'Magazine Luiza', 24900, 'eletro', '5732'], [c2, 2, 6, 'Smart Fit', 12990, 'lazer', '7997'], [c2, 2, 12, 'Petz', 21500, 'pet', '5995'], [c2, 2, 25, 'Decolar passagem', 68000, 'viagem', '4722'],
+    [c2, 1, 6, 'Smart Fit', 12990, 'lazer', '7997'], [c2, 1, 14, 'Livraria Cultura', 9700, 'edu', '5942'], [c2, 1, 22, 'Ótica Visão', 38000, 'saude', '8043'],
+    [c2, 0, 1, 'Smart Fit', 12990, 'lazer', '7997'], [c2, 0, 2, 'Restaurante Sabor', 8600, 'rest', '5812'], [c2, 0, 3, 'Amazon Marketplace', 7890, 'compras', '5942'],
+  ];
+  P.forEach(([cd, ago, dd, desc, v, sg, mcc]) => {
+    const i = n0 - ago, day = ago === 0 ? Math.min(dd, d.getDate()) : dd, recent = ago === 0 && day >= d.getDate() - 1;
+    T({ desc, amount: v, date: ymd(dateOf(i, day)), cat: segOf(sg).cat, seg: sg, segSrc: 'mcc', mcc, source: 'pluggy', pid: 'demo-' + uid(), status: recent ? 'pending' : 'posted', acc: null, card: cd });
+  });
+  // assinaturas no cartão e parcelados (séries previstas)
+  [['Netflix', 4490], ['Spotify', 2190], ['Prime Video', 5290]].forEach(([nm, v]) => T({ desc: nm, amount: v, date: bd(8), cat: 'assinaturas', seg: 'assin', segSrc: 'name', recurring: 'monthly', acc: null, card: c1 }));
+  const serie = (cd, desc, parcela, n, k, sg, mcc) => { const key = `inst|${desc.toLowerCase()}|${n}|${parcela}|${cd}`; T({ desc, amount: parcela * (n - k + 1), date: ymd(dateOf(n0 - 2, 15)), cat: segOf(sg).cat, seg: sg, segSrc: 'mcc', mcc, source: 'pluggy', pid: key, series: key, instN: k, instT: n, installments: n - k + 1, acc: null, card: cd, status: 'posted' }); };
+  serie(c1, 'Notebook Dell', 38900, 12, 2, 'eletro', '5732'); serie(c2, 'Geladeira Brastemp', 21500, 10, 4, 'casa', '5722');
+  // faturas fechadas, com um pouco de encargos
+  _cache = null; S.bills = [];
+  [c1, c2].forEach(cd => [3, 2, 1].forEach(ago => { const i = n0 - ago, v = cardInvoice(cd, i), c = cardById(cd), due = dateOf(i, c.dueDay); if (!v.spent) return; const extra = cd === c2 && ago === 2 ? 1890 : 0; S.bills.push({ id: uid(), pid: 'demo-bill-' + cd + ago, cardId: cd, dueDate: ymd(due), total: Math.round(v.spent) + extra, minimum: Math.round(v.spent * .15), charges: extra ? [{ type: 'IOF', amount: extra }] : [] }); }));
   const dl = idxOf(new Date(y, m0 + 7, 1)), dls = `${mYear(dl)}-${pad(dl % 12 + 1)}`;
   S.goals = [{ id: uid(), name: 'Viagem', target: 300000, saved: 60000, deadline: dls }, { id: uid(), name: 'Celular novo', target: 240000, saved: 0, deadline: '' }];
   S.invest = [{ id: uid(), name: 'Poupança', amount: 260000, put: 248000, liq: 'No mesmo dia' }, { id: uid(), name: 'CDB de liquidez diária', amount: 140000, put: 127000, liq: 'No mesmo dia' }, { id: uid(), name: 'Caixinha do banco', amount: 60000, put: 56000, liq: 'No mesmo dia' }];
   S.reserve = { saved: 400000, monthly: 60000 }; S.budgets = { delivery: 30000, lazer: 20000, mercado: 130000 };
+  S.sync = { last: ymd(d) }; UI.cd = { card: 'all', i: null, grp: 'date' };
   UI.ob = null; save(); render(); toast('Dados de exemplo carregados 🐾');
 }
 
