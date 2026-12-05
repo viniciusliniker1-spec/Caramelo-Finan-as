@@ -818,6 +818,7 @@ function vAcc(m) {
 function vData() {
   return `<div class="stack"><div class="card"><h2>Importar extrato</h2><p class="small muted">Envie um extrato em CSV ou OFX. Eu leio data, descrição e valor, sugiro a categoria e você revisa depois.</p>
   <input type="file" id="impf" accept=".csv,.ofx,.txt,.json" style="margin-top:12px"><p class="small muted" style="margin-top:8px">CSV: colunas data, descrição, valor (valores negativos são saídas). Também aceita backup .json do Caramelo.</p></div>
+  <div class="card"><h2>Importar a sua planilha</h2><p class="small muted">Tem uma planilha de despesas fixas, entradas ou gastos? Salve como CSV (Arquivo › Fazer download › CSV no Google Planilhas, ou Salvar como CSV no Excel), envie aqui e escolha o que é cada coluna.</p><button class="btn sec" style="margin-top:12px" data-a="impSheet">Escolher planilha (.csv)</button></div>
   <div class="card"><h2>Seus dados</h2><p class="small muted">Tudo fica só neste aparelho. Nada é enviado a nenhum servidor.</p><div class="row wrapx" style="margin-top:12px"><button class="btn sec" data-a="exportJson">Baixar backup (.json)</button><button class="btn sec" data-a="exportCsv">Exportar lançamentos (.csv)</button></div>
   <hr><div class="row wrapx"><button class="btn ghost" data-a="demo">Carregar dados de exemplo</button><button class="btn danger" data-a="wipe">Apagar tudo</button></div></div></div>`;
 }
@@ -947,6 +948,50 @@ function importFile(file) {
   rd.readAsText(file);
 }
 
+/* ===== importar a planilha antiga (CSV com colunas escolhidas por você) ===== */
+function parseCsv(txt) {
+  txt = txt.replace(/^\ufeff/, ''); const first = txt.split(/\r?\n/, 1)[0], sep = (first.match(/;/g) || []).length >= (first.match(/,/g) || []).length && /;/.test(first) ? ';' : (/\t/.test(first) ? '\t' : ',');
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (q) { if (c === '"') { if (txt[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true; else if (c === sep) { row.push(cur.trim()); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; row.push(cur.trim()); cur = ''; if (row.some(x => x)) rows.push(row); row = []; }
+    else cur += c;
+  }
+  row.push(cur.trim()); if (row.some(x => x)) rows.push(row); return rows;
+}
+const guessCol = (head, re) => head.findIndex(h => re.test(h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
+function sheetImport(rows) {
+  const head = rows[0], opt = (sel, none) => `${none ? '<option value="-1">(não tem)</option>' : ''}${head.map((h, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(h || 'Coluna ' + (i + 1))}</option>`).join('')}`;
+  const g = { name: guessCol(head, /nome|descri|item|conta|despesa|gasto/), amount: guessCol(head, /valor|preco|r\$|total/), day: guessCol(head, /^dia|venc/), date: guessCol(head, /data/), cat: guessCol(head, /categ|segm|tipo de/), kind: guessCol(head, /^tipo$|entrada|natureza/) };
+  const prev = rows.slice(1, 4).map(r => `<tr>${head.map((h, i) => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('');
+  openSheet('Importar planilha', `<p class="muted small">Li ${rows.length - 1} linhas. Diga o que é cada coluna da sua planilha.</p><div class="sheetwrap" style="max-height:140px;margin:8px 0"><table class="sheet-t"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${prev}</tbody></table></div>
+  ${field('O que são essas linhas?', '<select name="mode"><option value="fix">Despesas fixas (todo mês)</option><option value="fixin">Entradas fixas (todo mês)</option><option value="pont">Gastos pontuais (com data)</option><option value="mix">Pontuais, com data e entrada/saída pelo sinal do valor</option></select>')}
+  ${field('Coluna do nome', `<select name="name">${opt(g.name < 0 ? 0 : g.name)}</select>`)}${field('Coluna do valor', `<select name="amount">${opt(g.amount < 0 ? 1 : g.amount)}</select>`)}
+  ${field('Coluna do dia do mês (fixas)', `<select name="day">${opt(g.day, 1)}</select>`)}${field('Coluna da data completa (pontuais)', `<select name="date">${opt(g.date, 1)}</select>`)}
+  ${field('Coluna da categoria ou segmento', `<select name="cat">${opt(g.cat, 1)}</select>`)}
+  <button class="btn block lg" style="margin-top:18px">Importar</button>`, f => {
+    if (!S.accounts.length) { toast('Crie uma conta antes de importar.'); return false; }
+    const col = k => parseInt(f[k], 10), acc = S.accounts[0].id, today = new Date(), made = [];
+    rows.slice(1).forEach(r => {
+      const name = (r[col('name')] || '').trim(), raw = r[col('amount')] || '', v = parseMoney(raw); if (!name || !v) return;
+      let type = f.mode === 'fixin' ? 'in' : f.mode === 'mix' && /^\s*(-|\(|−)/.test(raw) ? 'out' : f.mode === 'mix' ? 'in' : 'out';
+      const ct = col('cat') >= 0 ? (r[col('cat')] || '').toLowerCase() : '', sg = SEGS.find(x => x.n.toLowerCase() === ct || ct && x.n.toLowerCase().includes(ct)) || null;
+      const seg = type === 'out' ? (sg ? sg.id : nameSeg(name + ' ' + ct) || 'outros') : '', rec = f.mode === 'fix' || f.mode === 'fixin';
+      let date;
+      if (rec) { const dn = col('day') >= 0 ? parseInt(r[col('day')], 10) : NaN; date = ymd(dateOf(nowIdx(), dn >= 1 && dn <= 31 ? dn : 1)); }
+      else { const dc = col('date') >= 0 ? r[col('date')] : ''; const m = dc.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/) || []; date = m[3] ? `${m[3]}-${pad(+m[2])}-${pad(+m[1])}` : /^\d{4}-\d{2}-\d{2}$/.test(dc) ? dc : ymd(today); }
+      if (rec && S.tx.some(t => t.recurring === 'monthly' && t.type === type && t.desc.toLowerCase() === name.toLowerCase() && t.amount === Math.abs(v))) return;
+      const cat = type === 'in' ? (/sal[aá]rio|folha/i.test(name) ? 'salario' : 'outras_in') : segOf(seg).cat;
+      made.push({ id: uid(), type, desc: name, amount: Math.abs(v), date, cat, seg: seg || undefined, segSrc: seg ? (sg ? 'user' : 'name') : undefined, acc, card: null, installments: 1, recurring: rec ? 'monthly' : 'none', est: false, at: Date.now(), source: 'planilha' });
+    });
+    if (!made.length) { toast('Nenhuma linha válida com nome e valor.'); return false; }
+    S.tx.push(...made); save(); render(); toast(`${made.length} lançamentos importados ✓`);
+  });
+}
+const impSheet = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.csv,.tsv,.txt'; i.onchange = () => { const f = i.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { const rows = parseCsv(String(rd.result)); if (rows.length < 2) return toast('Não achei linhas nessa planilha. Salve como CSV no Excel/Google Planilhas.'); sheetImport(rows); }; rd.readAsText(f); }; i.click(); };
+
 /* ===== ações ===== */
 const A = {
   goto: d => { let v = d.v; if (d.sub) UI.sub[v === 'tx' ? 'lanc' : v] = d.sub; if (v === 'proj' || v === 'plan') { UI.sub.more = v; v = 'more'; } UI.view = v; UI.off = 0; render(); scrollTo(0, 0); },
@@ -1066,7 +1111,7 @@ async function syncFlow() {
   S.sync.warn = d.warnings || []; save(); render();
   toast(n.tx ? `Pronto! ${n.tx} lançamento${n.tx > 1 ? 's' : ''} novo${n.tx > 1 ? 's' : ''} ✓` : 'Tudo em dia, nada novo ✓');
 }
-A.syncFlow = syncFlow; A.syncNow = syncFlow;
+A.impSheet = impSheet; A.syncFlow = syncFlow; A.syncNow = syncFlow;
 A.syncOut = async () => { try { await fetch('/api/logout', { method: 'POST' }); } catch (e) { /* offline */ } toast('Você saiu da conexão com os bancos'); };
 A.hideSetup = () => { S.settings.hideSetup = true; save(); render(); };
 
