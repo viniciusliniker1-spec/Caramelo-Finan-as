@@ -53,6 +53,73 @@ const guessCat = d => {
   return 'outros';
 };
 
+/* ===== segmentos do estabelecimento ===== */
+const SEGS = [
+  { id: 'super', n: 'Supermercado', e: '🛒', cat: 'mercado' }, { id: 'rest', n: 'Restaurantes e bares', e: '🍽️', cat: 'delivery' },
+  { id: 'deliv', n: 'Delivery', e: '🍔', cat: 'delivery' }, { id: 'transp', n: 'Transporte', e: '🚌', cat: 'transporte' },
+  { id: 'comb', n: 'Combustível', e: '⛽', cat: 'transporte' }, { id: 'saude', n: 'Saúde e farmácia', e: '💊', cat: 'saude' },
+  { id: 'compras', n: 'Compras', e: '🛍️', cat: 'compras' }, { id: 'vest', n: 'Vestuário', e: '👕', cat: 'compras' },
+  { id: 'eletro', n: 'Eletrônicos', e: '📱', cat: 'compras' }, { id: 'casa', n: 'Casa e construção', e: '🏠', cat: 'moradia' },
+  { id: 'assin', n: 'Assinaturas e streaming', e: '📺', cat: 'assinaturas' }, { id: 'viagem', n: 'Viagem', e: '✈️', cat: 'viagem' },
+  { id: 'edu', n: 'Educação', e: '📚', cat: 'educacao' }, { id: 'lazer', n: 'Lazer', e: '🎉', cat: 'lazer' },
+  { id: 'pet', n: 'Pet', e: '🐾', cat: 'outros' }, { id: 'serv', n: 'Serviços e contas', e: '💡', cat: 'contas' },
+  { id: 'imp', n: 'Impostos e taxas', e: '📄', cat: 'impostos' }, { id: 'juros', n: 'Juros e encargos', e: '⚠️', cat: 'dividas' },
+  { id: 'outros', n: 'Outros (revisar)', e: '📦', cat: 'outros' },
+];
+const segOf = id => SEGS.find(s => s.id === id) || SEGS[SEGS.length - 1];
+const segFromCat = cat => (SEGS.find(s => s.cat === cat) || SEGS[SEGS.length - 1]).id;
+const SEG_SRC = { user: 'escolhido por você', rule: 'pela sua regra', mcc: 'pelo código da maquininha', cnpj: 'pelo CNPJ', name: 'pelo nome', review: 'revisar' };
+// MCC: códigos específicos primeiro, depois faixas
+const MCC_LIST = [[[5411, 5422, 5441, 5451, 5462, 5499, 5300, 5309], 'super'], [[5812, 5811, 5814, 5813, 5921], 'rest'], [[4121, 4111, 4112, 4131, 4784, 4011, 7512, 7523, 7524, 4789, 4468], 'transp'], [[5541, 5542, 5983, 5172], 'comb'],
+  [[5912, 5122, 5047, 5975, 5976, 4119], 'saude'], [[5200, 5211, 5231, 5251, 5261, 5712, 5713, 5714, 5718, 5719, 5722, 5021, 5039, 5072, 5074, 5198, 1520, 1711, 1731, 1740, 1750, 1761, 1771, 7623, 7641], 'casa'], [[5732, 5734, 5735, 5045, 5065, 4812, 5946, 7372, 5970], 'eletro'],
+  [[4814, 4900, 4821, 4816, 7210, 7216, 7230, 7298, 7349, 6300, 7311, 7392, 7399, 8931, 7523, 6513], 'serv'], [[4899, 5815, 5816, 5817, 5818, 5968, 5969, 7829, 5735], 'assin'],
+  [[7832, 7841, 7922, 7929, 7932, 7933, 7991, 7992, 7993, 7994, 7996, 7998, 7999, 7941, 7997, 7911, 5945, 5947, 5992], 'lazer'], [[4511, 4722, 4723, 4582, 7011, 7012, 4411, 3351, 4457, 4468], 'viagem'],
+  [[8211, 8220, 8241, 8244, 8249, 8299, 8351, 5942, 5943], 'edu'], [[9399, 9311, 9222, 9211, 9223, 9402, 9405, 9211], 'imp'], [[742, 5995, 5996], 'pet'], [[5311, 5310, 5331, 5399, 5999, 5964, 5965, 5966, 5967, 5977, 5978, 5993, 5994, 5944, 5948, 5949, 5950, 5992, 5931, 5932, 5933], 'compras']];
+const MCC_RANGES = [[5600, 5699, 'vest'], [8011, 8099, 'saude'], [3000, 3299, 'viagem'], [3351, 3441, 'viagem'], [3501, 3999, 'viagem'], [5200, 5299, 'casa']];
+const mccSeg = m => { const n = parseInt(m, 10); if (!n) return null; for (const [l, s] of MCC_LIST) if (l.includes(n)) return s; for (const [a, b, s] of MCC_RANGES) if (n >= a && n <= b) return s; return null; };
+// CNAE (7 dígitos): prefixo de 4, depois divisão de 2
+const CNAE4 = { 4711: 'super', 4712: 'super', 4721: 'super', 4722: 'super', 4723: 'super', 4724: 'super', 4729: 'super', 4731: 'comb', 4732: 'comb', 4741: 'casa', 4742: 'casa', 4743: 'casa', 4744: 'casa', 4751: 'eletro', 4752: 'eletro', 4753: 'eletro', 4754: 'casa', 4755: 'casa', 4756: 'casa', 4757: 'casa', 4759: 'casa', 4761: 'edu', 4762: 'lazer', 4763: 'lazer', 4771: 'saude', 4772: 'compras', 4773: 'saude', 4774: 'saude', 4781: 'vest', 4782: 'vest', 4783: 'vest', 4784: 'compras', 4785: 'compras', 4789: 'compras', 4721: 'super', 6022: 'assin', 6021: 'assin', 6110: 'serv', 6120: 'serv', 6130: 'serv', 6190: 'serv', 5611: 'rest', 5612: 'rest', 5620: 'rest', 5510: 'viagem', 5590: 'viagem', 7500: 'pet', 7911: 'viagem', 7912: 'viagem', 7990: 'viagem' };
+const CNAE2 = { 45: 'transp', 49: 'transp', 50: 'viagem', 51: 'viagem', 55: 'viagem', 56: 'rest', 47: 'compras', 58: 'assin', 59: 'assin', 60: 'assin', 61: 'serv', 62: 'serv', 63: 'serv', 69: 'serv', 74: 'serv', 75: 'pet', 77: 'serv', 79: 'viagem', 80: 'serv', 81: 'serv', 82: 'serv', 84: 'imp', 85: 'edu', 86: 'saude', 87: 'saude', 88: 'serv', 90: 'lazer', 91: 'lazer', 92: 'lazer', 93: 'lazer', 95: 'serv', 96: 'serv', 35: 'serv', 36: 'serv', 41: 'casa', 42: 'casa', 43: 'casa', 10: 'super', 11: 'rest', 46: 'compras' };
+const cnaeSeg = c => { c = String(c || '').replace(/\D/g, ''); if (c.length < 4) return null; return CNAE4[+c.slice(0, 4)] || CNAE2[+c.slice(0, 2)] || null; };
+const SEG_KW = [[/ifood|ifd\*|rappi|uber ?eats|loggi food|aiqfome|99 ?food/, 'deliv'], [/netflix|spotify|prime ?video|disney|hbo|max\b|youtube|globoplay|deezer|apple\.com|google ?(one|play)|icloud|assinatura|paramount|crunchyroll|amazon ?prime|microsoft|adobe|canva|chatgpt|openai/, 'assin'],
+  [/restaur|lanchon|pizza|burger|padaria|caf[eé]|cafeteria|sorvet|churrasc|bar |boteco|pastelaria|a[cç]ai|outback|mcdonald|bk |subway|habib/, 'rest'], [/mercado|supermerc|atacad|carrefour|assa[ií]|hortifruti|p[aã]o de a[cç][uú]car|sacol[aã]o|extra |dia ?%|big |guanabara|zona sul|sams club|tenda/, 'super'],
+  [/posto |combust|shell|ipiranga|petrobras|gasolina|ale |br mania/, 'comb'], [/uber|99 ?(pop|taxi|\*)?|cabify|indriver|metr[oô]|onibus|ônibus|estacion|ped[aá]gio|sem parar|veloe|conectcar|bilhete|ccr |bilhete [uú]nico|cptm/, 'transp'],
+  [/farm|drog|raia|pacheco|pague menos|panvel|unimed|hospital|dentist|cl[ií]nica|laborat|odonto|consulta|amil|sulamerica|bradesco sa[uú]de|hapvida/, 'saude'], [/aluguel|condom[ií]nio|iptu|leroy|telhanorte|tok ?stok|etna|madeira ?madeira|c&c|dicico|imobili/, 'casa'],
+  [/enel|light |cpfl|energia|sabesp|cedae|copasa|[aá]gua|internet|vivo|claro|tim |oi |net |telefone|comg[aá]s|naturgy|seguro|porto seguro/, 'serv'], [/escola|faculdade|curso|mensalidade|udemy|alura|coursera|duolingo|anhanguera|estacio|universidade|col[eé]gio/, 'edu'],
+  [/ipva|imposto|receita federal|detran|multa|darf|gnre|prefeitura|tributo/, 'imp'], [/juros|iof|rotativo|cheque especial|encargo|anuidade|tarifa/, 'juros'],
+  [/cinema|ingresso|show|festa|balada|steam|playstation|xbox|nintendo|smart ?fit|academia|bluefit|gympass|totalpass|eventim|sympla|ticket|parque|teatro/, 'lazer'], [/zara|renner|c&a|riachuelo|hering|nike|adidas|marisa|centauro|farm rio|shein|lojas americanas moda|decathlon/, 'vest'],
+  [/kabum|fast shop|apple store|samsung|dell|lenovo|ponto frio|casas bahia|magazine|xiaomi|pichau|terabyte|ricardo eletro/, 'eletro'], [/latam|gol |azul |booking|airbnb|decolar|hotel|hostel|123 ?milhas|maxmilhas|cvc|localiza|movida|unidas|pousada|hurb/, 'viagem'],
+  [/pet ?shop|petz|cobasi|veterin|petlove|agropet/, 'pet'], [/amazon|shopee|magalu|magazine luiza|mercado ?livre|mercadolivre|aliexpress|americanas|shopping|loja|submarino|natura|botic[aá]rio|o botic|sephora|livraria|saraiva|tok/, 'compras']];
+const nameSeg = d => { d = String(d || '').toLowerCase(); for (const [r, s] of SEG_KW) if (r.test(d + ' ')) return s; return null; };
+const merchKey = d => { let k = String(d || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); k = k.split('*')[0] || k; k = k.replace(/\d+\/\d+/g, ' ').replace(/[^a-z& ]+/g, ' ').replace(/\s+/g, ' ').trim(); if (!k) k = String(d).toLowerCase().trim(); return k.split(' ').slice(0, 3).join(' '); };
+function resolveSeg(t) {
+  const key = merchKey(t.desc), rule = (S.rules || []).find(r => key.includes(r.match));
+  if (rule) return [rule.seg, 'rule'];
+  const m = mccSeg(t.mcc); if (m) return [m, 'mcc'];
+  const cn = t.cnpj && S.cnpjCache && S.cnpjCache[t.cnpj], cs = cn && cnaeSeg(cn.cnae); if (cs) return [cs, 'cnpj'];
+  const nm = nameSeg(t.merchant || t.desc) || nameSeg(t.desc); if (nm) return [nm, 'name'];
+  return ['outros', 'review'];
+}
+// reclassifica compras importadas (menos as que você mesmo escolheu)
+function reseg() {
+  S.tx.forEach(t => {
+    if (t.type !== 'out' || !t.pid || t.rev || t.segSrc === 'user') return;
+    const [seg, src] = resolveSeg(t); t.seg = seg; t.segSrc = src; t.cat = segOf(seg).cat;
+  });
+}
+let cnpjBusy = false;
+async function cnpjLookup() {
+  if (cnpjBusy) return; cnpjBusy = true;
+  try {
+    S.cnpjCache = S.cnpjCache || {};
+    const todo = [...new Set(S.tx.filter(t => t.cnpj && t.type === 'out' && !S.cnpjCache[t.cnpj]).map(t => t.cnpj))].slice(0, 30);
+    let k = 0, fail = false;
+    const worker = async () => { while (k < todo.length && !fail) { const c = todo[k++]; try { const r = await fetch('/api/cnpj?c=' + c); if (!r.ok) { fail = true; return; } const d = await r.json(); S.cnpjCache[c] = d.notFound ? { notFound: true } : { nome: d.nome, fantasia: d.fantasia, cnae: d.cnae, cnaeDescricao: d.cnaeDescricao }; } catch (e) { fail = true; } } };
+    await Promise.all([worker(), worker(), worker()]);
+    if (todo.length) { reseg(); save(); render(); }
+  } finally { cnpjBusy = false; }
+}
+
 /* ===== estado ===== */
 const KEY = 'caramelo.v1';
 const DEF = () => ({ v: 1, settings: { name: '', theme: 'auto', income: 'fixed', selic: 12, tr: 1, onboarded: false, essentialEst: 0 }, accounts: [], cards: [], tx: [], goals: [], invest: [], budgets: {}, reserve: { saved: 0, monthly: 0 }, bills: [], rules: [], cnpjCache: {} });
@@ -283,7 +350,7 @@ const monthOpts = (sel, from = 0, to = 11) => Array.from({ length: to - from + 1
 const pillNet = n => n >= 0 ? `<span class="ok">+${fmtR(n)}</span>` : `<span class="bad">−${fmtR(-n)}</span>`;
 
 /* ===== formulário de lançamento ===== */
-const catChips = (type, sel) => (type === 'in' ? CATS_IN : CATS).map(c => `<label class="cc"><input type="radio" name="cat" value="${c.id}" ${c.id === sel ? 'checked' : ''}><span>${c.e} ${c.n}</span></label>`).join('');
+const catChips = (type, sel) => type === 'in' ? CATS_IN.map(c => `<label class="cc"><input type="radio" name="cat" value="${c.id}" ${c.id === sel ? 'checked' : ''}><span>${c.e} ${c.n}</span></label>`).join('') : SEGS.map(c => `<label class="cc"><input type="radio" name="seg" value="${c.id}" ${c.id === sel ? 'checked' : ''}><span>${c.e} ${c.n}</span></label>`).join('');
 function txForm(id, pre = {}) {
   if (!S.accounts.length) { toast('Crie uma conta primeiro.'); return accountForm(); }
   const t = id ? S.tx.find(x => x.id === id) : null;
@@ -293,7 +360,7 @@ function txForm(id, pre = {}) {
   const body = `<div class="seg" style="margin-top:8px"><button type="button" data-a="txType" data-t="out" class="${type === 'out' ? 'on' : ''}">Saída</button><button type="button" data-a="txType" data-t="in" class="${type === 'in' ? 'on in' : ''}">Entrada</button></div>
   <input type="hidden" name="type" value="${type}">
   <label class="amt">${v.installments > 1 ? 'Valor total' : 'Quanto?'}<span class="amtbox"><b>R$</b><input name="amount" inputmode="decimal" placeholder="0,00" value="${v.amount ? num2(v.amount) : ''}" autocomplete="off" aria-label="Valor"></span></label>
-  <label>Categoria</label><div class="chips" id="catchips" role="radiogroup" aria-label="Categoria">${catChips(type, v.cat)}</div>
+  <label>Categoria</label><div class="chips" id="catchips" role="radiogroup" aria-label="Categoria">${catChips(type, type === 'in' ? v.cat : v.seg || segFromCat(v.cat))}</div>
   ${field('Descrição (opcional)', `<input name="desc" value="${esc(v.desc || '')}" placeholder="Ex.: Mercado do mês, Salário, Netflix" autocomplete="off">`)}
   <label>Quando</label><div class="row wrapx" style="gap:8px"><button type="button" class="chip" data-a="dateQ" data-d="0">Hoje</button><button type="button" class="chip" data-a="dateQ" data-d="-1">Ontem</button><input type="date" name="date" value="${v.date}" aria-label="Data" style="flex:1;min-width:150px"></div>
   <details class="more" ${adv ? 'open' : ''}><summary>Mais opções: cartão, parcelas, repetir</summary>
@@ -305,13 +372,19 @@ function txForm(id, pre = {}) {
   openSheet(t ? 'Editar lançamento' : 'Novo lançamento', body, f => {
     const amount = parseMoney(f.amount);
     if (amount <= 0) { toast('Digite o valor.'); const i = $('#sheet [name=amount]'); if (i) i.focus(); return false; }
-    const cat = f.cat || (f.type === 'in' ? 'outras_in' : 'outros'), [kind, pid] = (f.pay || '').split(':');
+    const seg = f.type === 'out' ? f.seg || 'outros' : '', cat = f.type === 'in' ? f.cat || 'outras_in' : segOf(seg).cat, [kind, pid] = (f.pay || '').split(':');
     const rec = {
       ...(t || {}), id: t ? t.id : uid(), type: f.type, desc: (f.desc || '').trim() || catOf(cat).n, amount, date: f.date || ymd(new Date()), cat, acc: kind === 'acc' ? pid : null, card: kind === 'card' ? pid : null,
-      installments: f.recurring ? 1 : clamp(parseInt(f.installments) || 1, 1, 60), recurring: f.recurring ? 'monthly' : 'none', est: !!f.est, at: t ? t.at : Date.now(), pid: t ? t.pid : undefined, rev: t ? true : undefined,
+      installments: f.recurring ? 1 : clamp(parseInt(f.installments) || 1, 1, 60), recurring: f.recurring ? 'monthly' : 'none', est: !!f.est, at: t ? t.at : Date.now(), pid: t ? t.pid : undefined, rev: t ? true : undefined, seg: seg || undefined, segSrc: seg ? (t && t.seg === seg ? t.segSrc : 'user') : undefined,
     };
+    const segChanged = t && seg && t.seg !== seg && t.pid, key = merchKey(rec.desc);
     if (t) S.tx[S.tx.indexOf(t)] = rec; else S.tx.push(rec);
     save(); render(); toast(t ? 'Lançamento salvo' : 'Lançamento adicionado ✓');
+    if (segChanged && key.length > 2 && confirm(`Aplicar "${segOf(seg).n}" a todas as compras de "${rec.desc.split('*')[0].trim()}"?\nAs próximas sincronizações também seguirão essa regra.`)) {
+      S.rules = (S.rules || []).filter(r => r.match !== key); S.rules.push({ match: key, seg });
+      S.tx.forEach(x => { if (x !== rec && x.type === 'out' && x.pid && x.segSrc !== 'user' && merchKey(x.desc).includes(key)) { x.seg = seg; x.segSrc = 'rule'; x.cat = segOf(seg).cat; } });
+      save(); render(); toast('Regra criada ✓');
+    }
   });
 }
 function accountForm(id) {
@@ -418,7 +491,7 @@ function donut(parts, center) {
 /* ===== telas ===== */
 function occRow(o) {
   const c = catOf(o.tx.cat), card = o.tx.card && cardById(o.tx.card);
-  return `<button class="item" data-a="editTx" data-id="${o.tx.id}"><span class="ico">${c.e}</span><span class="grow"><span class="t">${esc(o.tx.desc)}</span><span class="sub" style="display:block">${fdate(o.date)} · ${esc(c.n)}${card ? ' · ' + esc(card.name) : ''}${o.n > 1 ? ` · parcela ${o.k}/${o.n}` : ''}${o.tx.recurring === 'monthly' ? ' · todo mês' : ''}${o.tx.est ? ' · estimativa' : ''}${needsReview(o) ? ' · <b class="warn">revisar</b>' : ''}</span></span><span class="num ${o.amount < 0 ? '' : 'ok'}">${o.amount < 0 ? '−' : '+'}${fmt(o.abs)}</span></button>`;
+  return `<button class="item" data-a="editTx" data-id="${o.tx.id}"><span class="ico">${c.e}</span><span class="grow"><span class="t">${esc(o.tx.desc)}</span><span class="sub" style="display:block">${fdate(o.date)} · ${esc(c.n)}${card ? ' · ' + esc(card.name) : ''}${o.n > 1 ? ` · parcela ${o.k}/${o.n}` : ''}${o.tx.recurring === 'monthly' ? ' · todo mês' : ''}${o.tx.est ? ' · estimativa' : ''}${o.tx.segSrc && o.tx.segSrc !== 'review' && o.tx.pid ? ` · <span class="muted" title="Segmento ${SEG_SRC[o.tx.segSrc]}">${SEG_SRC[o.tx.segSrc]}</span>` : ''}${needsReview(o) ? ' · <b class="warn">revisar</b>' : ''}</span></span><span class="num ${o.amount < 0 ? '' : 'ok'}">${o.amount < 0 ? '−' : '+'}${fmt(o.abs)}</span></button>`;
 }
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 function dayLabel(d) {
@@ -767,7 +840,7 @@ const A = {
   goto: d => { UI.view = d.v; if (d.sub) UI.sub[d.v] = d.sub; UI.off = 0; render(); scrollTo(0, 0); },
   nav: d => A.goto(d), sub: d => { UI.sub[d.g] = d.s; UI.off = 0; render(); },
   closeSheet, newTx: () => txForm(), editTx: d => txForm(d.id),
-  txType: (d, el) => { const f = el.closest('form'); f.type.value = d.t; f.querySelectorAll('.seg button').forEach(b => { b.className = b.dataset.t === d.t ? 'on ' + (d.t === 'in' ? 'in' : '') : ''; }); $('#catchips').innerHTML = catChips(d.t, d.t === 'in' ? 'salario' : 'mercado'); },
+  txType: (d, el) => { const f = el.closest('form'); f.type.value = d.t; f.querySelectorAll('.seg button').forEach(b => { b.className = b.dataset.t === d.t ? 'on ' + (d.t === 'in' ? 'in' : '') : ''; }); $('#catchips').innerHTML = catChips(d.t, d.t === 'in' ? 'salario' : 'super'); },
   dateQ: (d, el) => { const x = new Date(); x.setDate(x.getDate() + +d.d); el.closest('form').date.value = ymd(x); },
   delTx: d => { const t = S.tx.find(x => x.id === d.id); S.tx = S.tx.filter(x => x.id !== d.id); save(); closeSheet(); render(); toast('Lançamento excluído', { label: 'Desfazer', fn: () => { if (t) { S.tx.push(t); save(); render(); } } }); },
   off: d => { UI.off = clamp(UI.off + +d.d, -12, 11); render(); }, flt: d => { UI.flt = d.f; render(); },
@@ -842,6 +915,7 @@ function applySync(d) {
   // compra pendente que sumiu da Pluggy (virou lançamento definitivo com outro id ou foi cancelada)
   const gone = S.tx.filter(t => t.source === 'pluggy' && t.status === 'pending' && t.card && !seen.has(t.pid) && t.date >= lo && t.date <= hi);
   if (gone.length) { const g = new Set(gone); S.tx = S.tx.filter(t => !g.has(t)); }
+  reseg();
   d.investments.forEach(v => {
     let i = S.invest.find(z => z.pid === v.pid);
     if (!i) { i = { id: uid(), pid: v.pid, name: v.name, amount: 0, put: v.put || v.amount, liq: 'Ver no banco' }; S.invest.push(i); n.inv++; }
@@ -869,7 +943,7 @@ async function syncFlow() {
   if (r.status === 401) { syncing = false; render(); return loginSheet(); }
   if (r.status === 404 || !d) return syncFail('Esta função só existe no endereço do seu servidor (Vercel), não nesta versão de demonstração.');
   if (!r.ok) return syncFail(d.error || 'O servidor respondeu com erro ' + r.status);
-  const n = applySync(d); syncing = false;
+  const n = applySync(d); syncing = false; cnpjLookup();
   S.sync.warn = d.warnings || []; save(); render();
   toast(n.tx ? `Pronto! ${n.tx} lançamento${n.tx > 1 ? 's' : ''} novo${n.tx > 1 ? 's' : ''} ✓` : 'Tudo em dia, nada novo ✓');
 }

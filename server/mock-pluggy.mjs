@@ -14,6 +14,8 @@ const txs = {
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'), send = (o, c = 200) => { res.writeHead(c, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
   let body = ''; req.on('data', c => body += c); req.on('end', () => {
+    if (u.pathname === '/api/cnpj/v1/00000000000191') return send({ razao_social: 'PADARIA BOA LTDA', nome_fantasia: 'Padaria Boa', cnae_fiscal: 4712100, cnae_fiscal_descricao: 'Minimercados' });
+    if (u.pathname.startsWith('/api/cnpj/v1/')) return send({}, 404);
     if (u.pathname === '/auth') { const b = JSON.parse(body || '{}'); return b.clientId === 'cid' && b.clientSecret === 'sec' ? send({ apiKey: 'KEY' }) : send({ message: 'no' }, 403); }
     if (req.headers['x-api-key'] !== 'KEY') return send({}, 401);
     if (u.pathname === '/items/it1') return send({ id: 'it1', connector: { name: 'Banco Teste' } });
