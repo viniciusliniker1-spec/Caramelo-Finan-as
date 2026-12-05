@@ -158,3 +158,20 @@ label.amt{font-size:.85rem;margin-top:16px}
 @media(min-width:900px){.toast{bottom:40px}}
 .btn:disabled{opacity:.6;cursor:wait}
 .kp3{grid-template-columns:repeat(3,1fr);gap:10px}.kp3 .card{padding:14px 12px}.kp3 .kpi .l{font-size:.75rem}.kp3 .kpi .v{font-size:clamp(1rem,4.6vw,1.5rem)}
+
+/* fase 4: cartões, lançamentos, planilha */
+.cdchips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}.cdchips::-webkit-scrollbar{display:none}.cdchips .chip{white-space:nowrap}.chip.on{background:var(--acc);color:var(--on-acc);border-color:var(--acc);font-weight:700}
+.mstrip{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}.mstrip::-webkit-scrollbar{display:none}
+.mchip{flex:0 0 auto;min-width:92px;padding:9px 12px;border-radius:14px;background:var(--s2);border:1px solid var(--line);display:flex;flex-direction:column;align-items:flex-start;gap:1px;color:var(--mut)}.mchip b{color:var(--tx);font-size:.95rem}.mchip.on{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}.mchip.on b{color:var(--on-acc)}.mchip.cur:not(.on){border-color:var(--acc)}
+.item2{display:flex;align-items:center;gap:8px}.item2 .item{border-top:0;padding:0}
+.sheetwrap{overflow:auto;max-width:100%;max-height:72vh;border-radius:var(--r)}
+.sheet-t{border-collapse:separate;border-spacing:0;font-size:.82rem;min-width:100%}
+.sheet-t th,.sheet-t td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--s1)}
+.sheet-t thead th{position:sticky;top:0;z-index:3;font-weight:700;color:var(--mut)}
+.sheet-t .sticky{position:sticky;left:0;z-index:2;text-align:left;max-width:170px;overflow:hidden;text-overflow:ellipsis;font-weight:600;border-right:1px solid var(--line)}
+.sheet-t thead .sticky{z-index:4}
+.sheet-t .gh th{background:var(--s2);color:var(--acc);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
+.sheet-t .tt th,.sheet-t .tt td{font-weight:800}
+.sheet-t .cur{background:color-mix(in srgb,var(--acc) 14%,var(--s1))}
+.sheet-t .fut{font-style:italic;color:var(--mut)}.sheet-t td.bad{color:var(--bad)}
+.sheet-t td button{font:inherit;color:inherit;font-style:inherit;padding:2px 4px;border-radius:6px;text-decoration:underline dotted;text-underline-offset:3px}.sheet-t td button:hover{background:var(--s3)}
