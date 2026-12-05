@@ -19,7 +19,7 @@ export async function runSync(env, since) {
   const today = new Date().toISOString().slice(0, 10);
   const fut = new Date(); fut.setUTCMonth(fut.getUTCMonth() + 13);
   const to = fut.toISOString().slice(0, 10);
-  const from = since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+  const from = since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? new Date(Date.parse(since) - 10 * 864e5).toISOString().slice(0, 10) : new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
   const out = { accounts: [], transactions: [], investments: [], bills: [], warnings: [], from, to, today };
   const bills = async (accId, part) => {
     for (let page = 1; page <= 5; page++) {

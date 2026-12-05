@@ -55,7 +55,7 @@ const guessCat = d => {
 
 /* ===== estado ===== */
 const KEY = 'caramelo.v1';
-const DEF = () => ({ v: 1, settings: { name: '', theme: 'auto', income: 'fixed', selic: 12, tr: 1, onboarded: false, essentialEst: 0 }, accounts: [], cards: [], tx: [], goals: [], invest: [], budgets: {}, reserve: { saved: 0, monthly: 0 } });
+const DEF = () => ({ v: 1, settings: { name: '', theme: 'auto', income: 'fixed', selic: 12, tr: 1, onboarded: false, essentialEst: 0 }, accounts: [], cards: [], tx: [], goals: [], invest: [], budgets: {}, reserve: { saved: 0, monthly: 0 }, bills: [], rules: [], cnpjCache: {} });
 let S = DEF();
 let memStore = null;
 function load() {
@@ -105,12 +105,26 @@ const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 /* ===== motor financeiro ===== */
 let _cache = null;
 const cardById = id => S.cards.find(c => c.id === id);
-function cashStart(t) {
-  const d = parseYmd(t.date); let i = idxOf(d); const day = d.getDate();
-  const c = t.card && cardById(t.card);
-  if (c) { const cm = i + (day > c.closeDay ? 1 : 0); return { i: cm + (c.dueDay > c.closeDay ? 0 : 1), day: c.dueDay }; }
-  return { i, day };
+/* mês (índice) do vencimento da fatura em que a compra cai: fatura conhecida > mês informado > regra de fechamento */
+function invoiceMonth(t, c) {
+  if (t.billId) { const b = (S.bills || []).find(x => x.pid === t.billId); if (b) return idxOf(parseYmd(b.dueDate)); }
+  if (t.inv) { const [y, m] = t.inv.split('-').map(Number); return y * 12 + m - 1; }
+  const d = parseYmd(t.date), cm = idxOf(d) + (d.getDate() > c.closeDay ? 1 : 0);
+  return cm + (c.dueDay > c.closeDay ? 0 : 1);
 }
+function cashStart(t) {
+  const d = parseYmd(t.date), c = t.card && cardById(t.card);
+  if (c) return { i: invoiceMonth(t, c), day: c.dueDay };
+  return { i: idxOf(d), day: d.getDate() };
+}
+/* fatura de um cartão num mês de vencimento: compras (reais e parcelas previstas), total oficial e encargos */
+function cardInvoice(cid, i) {
+  const c = cardById(cid), items = allOcc().filter(o => o.tx.card === cid && o.i === i);
+  const b = (S.bills || []).find(x => x.cardId === cid && idxOf(parseYmd(x.dueDate)) === i);
+  const spent = sum(items, o => -o.amount), cur = invoiceMonth({ date: ymd(new Date()) }, c);
+  return { cardId: cid, i, due: b ? parseYmd(b.dueDate) : dateOf(i, c.dueDay), items, spent, closed: !!b, open: !b && i === cur, total: b ? b.total : spent, adj: b ? b.total - spent : 0, minimum: b ? b.minimum : 0, charges: b ? b.charges : [], pending: items.filter(o => o.tx.status === 'pending').length };
+}
+const cardInvoices = (cid, from = nowIdx() - 2, to = nowIdx() + 6) => { const r = []; for (let i = from; i <= to; i++) r.push(cardInvoice(cid, i)); return r; };
 function expand(t, i0, i1) {
   const out = [], s = cashStart(t), sign = t.type === 'in' ? 1 : -1, n = Math.max(1, t.installments | 0);
   const push = (i, a, k, N) => out.push({ tx: t, i, date: dateOf(i, s.day), abs: a, amount: sign * a, k, n: N });
@@ -293,7 +307,7 @@ function txForm(id, pre = {}) {
     if (amount <= 0) { toast('Digite o valor.'); const i = $('#sheet [name=amount]'); if (i) i.focus(); return false; }
     const cat = f.cat || (f.type === 'in' ? 'outras_in' : 'outros'), [kind, pid] = (f.pay || '').split(':');
     const rec = {
-      id: t ? t.id : uid(), type: f.type, desc: (f.desc || '').trim() || catOf(cat).n, amount, date: f.date || ymd(new Date()), cat, acc: kind === 'acc' ? pid : null, card: kind === 'card' ? pid : null,
+      ...(t || {}), id: t ? t.id : uid(), type: f.type, desc: (f.desc || '').trim() || catOf(cat).n, amount, date: f.date || ymd(new Date()), cat, acc: kind === 'acc' ? pid : null, card: kind === 'card' ? pid : null,
       installments: f.recurring ? 1 : clamp(parseInt(f.installments) || 1, 1, 60), recurring: f.recurring ? 'monthly' : 'none', est: !!f.est, at: t ? t.at : Date.now(), pid: t ? t.pid : undefined, rev: t ? true : undefined,
     };
     if (t) S.tx[S.tx.indexOf(t)] = rec; else S.tx.push(rec);
@@ -577,7 +591,7 @@ function answer(q) {
   if (has(/sobr|quanto (tenho|sobra)|resta/)) return `Hoje você tem ${fmtR(m.saldo)} na conta. Depois de tudo que ainda vai cair em ${mLong(m.n)}, sobram ${fmtR(m.left)}. O mês corrente fecha ${m.m0.net >= 0 ? 'com' : 'abaixo em'} ${fmtR(Math.abs(m.m0.net))} (${Math.round(m.rate * 100)}% da renda).`;
   if (has(/reserva|emerg/)) return `Sua reserva é de ${fmtR(m.rs)}, ${m.rsMonths.toFixed(1).replace('.', ',')} meses de despesas essenciais. O ideal para o seu perfil é ${m.mult} meses (${fmtR(m.target)}).${m.target > m.rs ? ` Faltam ${fmtR(m.target - m.rs)}.` : ' Você já chegou lá!'}`;
   if (has(/meta|sonho|viagem/)) return S.goals.length ? S.goals.map(g => `• ${g.name}: ${fmtR(g.saved)} de ${fmtR(g.target)} (${pct(g.saved, g.target)}%)`).join('\n') : 'Você ainda não tem metas. Crie uma em Planejar > Reserva e metas.';
-  if (has(/cart|fatura/)) return S.cards.length ? S.cards.map(c => { const f = cardInvoice(c); return `• ${c.name}: próxima fatura ${fmtR(f.total)}, vence dia ${c.dueDay}.`; }).join('\n') : 'Você ainda não cadastrou cartões. Vá em Mais > Contas e cartões.';
+  if (has(/cart|fatura/)) return S.cards.length ? S.cards.map(c => { const f = nextInvoice(c); return `• ${c.name}: próxima fatura ${fmtR(f.total)}, vence dia ${c.dueDay}.`; }).join('\n') : 'Você ainda não cadastrou cartões. Vá em Mais > Contas e cartões.';
   if (has(/assin|stream|netflix/)) return m.subs.length ? `Você tem ${m.subs.length} assinaturas, somando ${fmtR(sum(m.subs, o => o.abs))} por mês (${fmtR(sum(m.subs, o => o.abs) * 12)} por ano): ${m.subs.map(o => o.tx.desc).join(', ')}.` : 'Não achei lançamentos na categoria Assinaturas neste mês.';
   if (has(/gast|categoria|onde|foi o dinheiro/)) { const top = Object.entries(m.catTotals).sort((a, b) => b[1] - a[1]).slice(0, 4); return top.length ? `Neste mês o dinheiro vai principalmente para:\n${top.map(([c, v]) => `• ${catOf(c).e} ${catOf(c).n}: ${fmtR(v)} (${pct(v, m.income || m.m0.out)}%)`).join('\n')}` : 'Ainda não há saídas neste mês.'; }
   if (has(/invest|rend|poupan|cdb|tesouro/)) { const r = compare(UI.inv.amount || 1000000, 12); return `Em 12 meses, ${fmtR(UI.inv.amount || 1000000)} renderiam cerca de ${r.map(x => `${fmtR(x.v)} (${x.n})`).join(', ')}. É só comparação, não indicação de produto.`; }
@@ -585,7 +599,7 @@ function answer(q) {
   if (has(/oi|ol[aá]|bom dia|boa/)) return 'Au au! 🐶 Pergunte quanto sobra, como está a reserva, se dá para comprar algo, ou peça uma dica.';
   return 'Ainda aprendo truques! 🐾 Tente: “quanto sobra?”, “posso comprar 3000 em 10x?”, “como está janeiro?”, “minha reserva”, “assinaturas” ou “me dá uma dica”.';
 }
-function cardInvoice(c) {
+function nextInvoice(c) {
   const now = new Date(); now.setHours(0, 0, 0, 0);
   let i = nowIdx(); if (dateOf(i, c.dueDay) < now) i++;
   const items = allOcc().filter(o => o.tx.card === c.id && o.i === i && o.amount < 0);
@@ -614,7 +628,7 @@ function vRep(m) {
 }
 function vAcc(m) {
   return `<div class="stack"><div class="card"><div class="row between"><h2>Contas</h2><button class="btn sm" data-a="acc">+ Conta</button></div><div class="list">${S.accounts.length ? S.accounts.map(a => `<button class="item" data-a="acc" data-id="${a.id}"><span class="ico">🏦</span><span class="grow t">${esc(a.name)}</span><span class="num">${fmt(accBalance(a))}</span></button>`).join('') : '<div class="empty">Cadastre uma conta para começar.</div>'}</div></div>
-  <div class="card"><div class="row between"><h2>Cartões</h2><button class="btn sm" data-a="card">+ Cartão</button></div><div class="list">${S.cards.length ? S.cards.map(c => { const f = cardInvoice(c); return `<button class="item" data-a="card" data-id="${c.id}"><span class="ico">💳</span><span class="grow"><span class="t">${esc(c.name)}</span><span class="sub" style="display:block">Fecha dia ${c.closeDay} · vence dia ${c.dueDay} · fatura de ${mLong(f.i)}${c.limit ? ` · limite usado ${pct(f.used, c.limit)}%` : ''}</span></span><span class="num">${fmt(f.total)}</span></button>`; }).join('') : '<div class="empty">Cadastre seus cartões para ver as faturas e parcelas.</div>'}</div></div></div>`;
+  <div class="card"><div class="row between"><h2>Cartões</h2><button class="btn sm" data-a="card">+ Cartão</button></div><div class="list">${S.cards.length ? S.cards.map(c => { const f = nextInvoice(c); return `<button class="item" data-a="card" data-id="${c.id}"><span class="ico">💳</span><span class="grow"><span class="t">${esc(c.name)}</span><span class="sub" style="display:block">Fecha dia ${c.closeDay} · vence dia ${c.dueDay} · fatura de ${mLong(f.i)}${c.limit ? ` · limite usado ${pct(f.used, c.limit)}%` : ''}</span></span><span class="num">${fmt(f.total)}</span></button>`; }).join('') : '<div class="empty">Cadastre seus cartões para ver as faturas e parcelas.</div>'}</div></div></div>`;
 }
 function vData() {
   return `<div class="stack"><div class="card"><h2>Importar extrato</h2><p class="small muted">Envie um extrato em CSV ou OFX. Eu leio data, descrição e valor, sugiro a categoria e você revisa depois.</p>
@@ -799,22 +813,35 @@ function applySync(d) {
       c.name = a.name; if (a.creditLimit) c.limit = a.creditLimit; if (a.closeDay) c.closeDay = a.closeDay; if (a.dueDay) c.dueDay = a.dueDay; cardMap[a.pid] = c.id;
     }
   });
-  const have = new Set(S.tx.map(t => t.pid).filter(Boolean));
+  const byPid = new Map(S.tx.filter(t => t.pid).map(t => [t.pid, t])), seen = new Set(), lo = d.from || '0000-00-00', hi = d.to || '9999-12-31';
+  const fields = t => ({ status: t.status === 'PENDING' ? 'pending' : 'posted', billId: t.billId || '', mcc: t.mcc || '', cnpj: t.cnpj || '', merchant: t.merchant || '' });
+  (d.bills || []).forEach(b => {
+    const cardId = cardMap[b.acc]; if (!cardId) return;
+    const v = { pid: b.pid, cardId, dueDate: b.dueDate, total: b.total, minimum: b.minimum, charges: b.charges || [] }, x = S.bills.find(z => z.pid === b.pid);
+    if (x) Object.assign(x, v); else S.bills.push({ id: uid(), ...v });
+  });
   d.transactions.forEach(t => {
-    if (t.status === 'PENDING' || (t.date && t.date > (d.today || t.date))) return; // até a Fase 2: ignora pendentes e futuras
-    if (!t.amount || have.has(t.pid) || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return;
+    if (!t.amount || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return;
     const isCard = t.kind === 'card';
+    if (!isCard && t.date > (d.today || t.date)) return;
     if (!isCard && PAYRE.test(t.desc)) return;            // pagamento de fatura: já contado nas compras do cartão
     if (isCard && t.dir === 'in' && PAYRE.test(t.desc)) return;
-    const base = { id: uid(), type: t.dir, desc: t.desc, amount: t.amount, date: t.date, acc: isCard ? null : accMap[t.acc] || null, card: isCard ? cardMap[t.acc] || null : null, recurring: 'none', est: false, at: 0 };
+    const f = fields(t), ex = byPid.get(t.pid);
+    if (ex) { seen.add(t.pid); Object.assign(ex, f); if (!ex.rev) { ex.amount = t.amount; ex.date = t.date; } return; }
+    const base = { id: uid(), source: 'pluggy', type: t.dir, desc: t.desc, amount: t.amount, date: t.date, acc: isCard ? null : accMap[t.acc] || null, card: isCard ? cardMap[t.acc] || null : null, recurring: 'none', est: false, at: 0, ...f };
     if (t.inst && t.dir === 'out') {
-      const key = 'inst|' + t.desc.toLowerCase().replace(/\s*\d+\/\d+\s*$/, '').trim() + '|' + t.inst.total + '|' + t.amount;
-      if (have.has(key)) { have.add(t.pid); return; }
-      const rest = Math.max(1, t.inst.total - t.inst.n + 1);
-      S.tx.push({ ...base, cat: guessCat(t.desc), pid: key, amount: t.amount * rest, installments: rest }); have.add(key); n.tx++; return;
+      const key = 'inst|' + t.desc.toLowerCase().replace(/\s*\d+\/\d+\s*$/, '').trim() + '|' + t.inst.total + '|' + t.amount + '|' + (cardMap[t.acc] || '');
+      const old = byPid.get(key); seen.add(key);
+      if (old) { if (f.status === 'posted') old.status = 'posted'; return; }
+      const rest = Math.max(1, t.inst.total - t.inst.n + 1), sx = { ...base, cat: guessCat(t.desc), pid: key, series: key, amount: t.amount * rest, installments: rest };
+      S.tx.push(sx); byPid.set(key, sx); n.tx++; return;
     }
-    S.tx.push({ ...base, cat: t.dir === 'in' ? (/sal[aá]rio|folha|vencimento|proventos/i.test(t.desc) ? 'salario' : /rendimento|juros|dividendo/i.test(t.desc) ? 'rendimentos' : 'outras_in') : guessCat(t.desc), pid: t.pid, installments: 1 }); have.add(t.pid); n.tx++;
+    const tx = { ...base, cat: t.dir === 'in' ? (/sal[aá]rio|folha|vencimento|proventos/i.test(t.desc) ? 'salario' : /rendimento|juros|dividendo/i.test(t.desc) ? 'rendimentos' : 'outras_in') : guessCat(t.desc), pid: t.pid, installments: 1 };
+    S.tx.push(tx); byPid.set(t.pid, tx); seen.add(t.pid); n.tx++;
   });
+  // compra pendente que sumiu da Pluggy (virou lançamento definitivo com outro id ou foi cancelada)
+  const gone = S.tx.filter(t => t.source === 'pluggy' && t.status === 'pending' && t.card && !seen.has(t.pid) && t.date >= lo && t.date <= hi);
+  if (gone.length) { const g = new Set(gone); S.tx = S.tx.filter(t => !g.has(t)); }
   d.investments.forEach(v => {
     let i = S.invest.find(z => z.pid === v.pid);
     if (!i) { i = { id: uid(), pid: v.pid, name: v.name, amount: 0, put: v.put || v.amount, liq: 'Ver no banco' }; S.invest.push(i); n.inv++; }
