@@ -16,11 +16,20 @@ export async function runSync(env, since) {
   const get = (p, q = {}) => call(p + '?' + new URLSearchParams(q), { headers: H });
   const ids = String(env.ITEM_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
   if (!ids.length) throw new Error('Defina ITEM_IDS com os ids das conexões (um por banco).');
-  const to = new Date().toISOString().slice(0, 10);
+  const today = new Date().toISOString().slice(0, 10);
+  const fut = new Date(); fut.setUTCMonth(fut.getUTCMonth() + 13);
+  const to = fut.toISOString().slice(0, 10);
   const from = since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
-  const out = { accounts: [], transactions: [], investments: [], warnings: [], from, to };
+  const out = { accounts: [], transactions: [], investments: [], bills: [], warnings: [], from, to, today };
+  const bills = async (accId, part) => {
+    for (let page = 1; page <= 5; page++) {
+      const r = await get('/bills', { accountId: accId, page, pageSize: 50 });
+      for (const b of r.results || []) part.bills.push({ pid: b.id, acc: accId, dueDate: String(b.dueDate || '').slice(0, 10), total: cents(b.totalAmount), minimum: cents(b.minimumPaymentAmount), charges: (b.financeCharges || []).map(c => ({ type: c.type || '', amount: cents(c.amount) })) });
+      if (!r.totalPages || page >= r.totalPages) break;
+    }
+  };
   const one = async id => {
-    const part = { accounts: [], transactions: [], investments: [] };
+    const part = { accounts: [], transactions: [], investments: [], bills: [] };
     try {
       const item = await get('/items/' + id), bank = item.connector?.name || 'Banco';
       const accs = (await get('/accounts', { itemId: id })).results || [];
@@ -28,12 +37,15 @@ export async function runSync(env, since) {
         ...accs.map(async a => {
           const card = a.type === 'CREDIT';
           part.accounts.push({ pid: a.id, kind: card ? 'card' : 'bank', name: `${bank} · ${a.name || (card ? 'Cartão' : 'Conta')}`, balance: cents(a.balance), creditLimit: cents(a.creditData?.creditLimit), closeDay: dayOf(a.creditData?.balanceCloseDate), dueDay: dayOf(a.creditData?.balanceDueDate) });
+          if (card) await bills(a.id, part).catch(e => out.warnings.push(`faturas: ${e.message}`));
           for (let after = null, guard = 0; guard < 40; guard++) {
             const r = await get('/v2/transactions', after ? { accountId: a.id, dateFrom: from, dateTo: to, after } : { accountId: a.id, dateFrom: from, dateTo: to });
             for (const t of r.results || []) {
-              if (t.status === 'PENDING') continue;
-              const m = t.creditCardMetadata || {};
-              part.transactions.push({ pid: t.id, acc: a.id, kind: card ? 'card' : 'bank', desc: t.description || 'Lançamento', amount: Math.abs(cents(t.amount)), dir: t.type === 'CREDIT' ? 'in' : 'out', date: String(t.date || '').slice(0, 10), pcat: t.category || '', inst: m.totalInstallments > 1 ? { n: m.installmentNumber || 1, total: m.totalInstallments } : null });
+              const pending = t.status === 'PENDING';
+              if (pending && !card) continue;
+              const m = t.creditCardMetadata || {}, pd = t.paymentData || {}, who = (t.type === 'CREDIT' ? pd.payer : pd.receiver) || {}, mer = t.merchant || {};
+              const doc = String(mer.cnpj || who.documentNumber?.value || '').replace(/\D/g, '');
+              part.transactions.push({ pid: t.id, acc: a.id, kind: card ? 'card' : 'bank', desc: t.description || 'Lançamento', amount: Math.abs(cents(t.amount)), dir: t.type === 'CREDIT' ? 'in' : 'out', date: String(t.date || '').slice(0, 10), pcat: t.category || '', status: pending ? 'PENDING' : 'POSTED', billId: m.billId || '', mcc: String(m.payeeMCC || ''), totalAmount: cents(m.totalAmount), merchant: mer.businessName || mer.name || '', cnpj: doc.length === 14 ? doc : '', cpf: doc.length === 11 ? doc : '', party: who.name || '', inst: m.totalInstallments > 1 ? { n: m.installmentNumber || 1, total: m.totalInstallments } : null });
             }
             if (!r.next) break; after = r.next;
           }
@@ -43,7 +55,7 @@ export async function runSync(env, since) {
     } catch (e) { out.warnings.push(`${id.slice(0, 8)}…: ${e.message}`); }
     return part;
   };
-  for (const part of await Promise.all(ids.map(one))) { out.accounts.push(...part.accounts); out.transactions.push(...part.transactions); out.investments.push(...part.investments); }
+  for (const part of await Promise.all(ids.map(one))) { out.accounts.push(...part.accounts); out.transactions.push(...part.transactions); out.investments.push(...part.investments); out.bills.push(...part.bills); }
   return out;
 }
 
@@ -76,10 +88,24 @@ export async function handleSync(request, env) {
   try { return json(await runSync(env, new URL(request.url).searchParams.get('since'))); }
   catch (e) { return json({ error: e.message }, 502); }
 }
+export async function handleCnpj(request, env) {
+  const bad = cfgError(env); if (bad) return json({ error: bad }, 500);
+  if (!(await isLogged(request, env))) return json({ error: 'Faça login.' }, 401);
+  const c = String(new URL(request.url).searchParams.get('c') || '').replace(/\D/g, '');
+  if (c.length !== 14) return json({ error: 'CNPJ inválido.' }, 400);
+  try {
+    const r = await fetch(`${env.CNPJ_BASE || 'https://brasilapi.com.br'}/api/cnpj/v1/${c}`);
+    if (r.status === 404) return json({ cnpj: c, notFound: true });
+    if (!r.ok) return json({ error: `Consulta de CNPJ falhou (${r.status}).` }, 502);
+    const d = await r.json();
+    return json({ cnpj: c, nome: d.razao_social || '', fantasia: d.nome_fantasia || '', cnae: String(d.cnae_fiscal || ''), cnaeDescricao: d.cnae_fiscal_descricao || '' });
+  } catch (e) { return json({ error: e.message }, 502); }
+}
 export async function route(request, env) {
   const p = new URL(request.url).pathname, m = request.method;
   if (p === '/api/login' && m === 'POST') return handleLogin(request, env);
   if (p === '/api/logout' && m === 'POST') return handleLogout();
   if (p === '/api/sync' && m === 'GET') return handleSync(request, env);
+  if (p === '/api/cnpj' && m === 'GET') return handleCnpj(request, env);
   return null;
 }

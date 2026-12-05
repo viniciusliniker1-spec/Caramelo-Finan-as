@@ -801,6 +801,7 @@ function applySync(d) {
   });
   const have = new Set(S.tx.map(t => t.pid).filter(Boolean));
   d.transactions.forEach(t => {
+    if (t.status === 'PENDING' || (t.date && t.date > (d.today || t.date))) return; // até a Fase 2: ignora pendentes e futuras
     if (!t.amount || have.has(t.pid) || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return;
     const isCard = t.kind === 'card';
     if (!isCard && PAYRE.test(t.desc)) return;            // pagamento de fatura: já contado nas compras do cartão
