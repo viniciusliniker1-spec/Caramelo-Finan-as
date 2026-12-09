@@ -87,7 +87,7 @@ const SEG_KW = [[/ifood|ifd\*|rappi|uber ?eats|loggi food|aiqfome|99 ?food/, 'de
   [/farm|drog|raia|pacheco|pague menos|panvel|unimed|hospital|dentist|cl[ií]nica|laborat|odonto|consulta|amil|sulamerica|bradesco sa[uú]de|hapvida/, 'saude'], [/aluguel|condom[ií]nio|iptu|leroy|telhanorte|tok ?stok|etna|madeira ?madeira|c&c|dicico|imobili/, 'casa'],
   [/enel|light |cpfl|energia|sabesp|cedae|copasa|[aá]gua|internet|vivo|claro|tim |oi |net |telefone|comg[aá]s|naturgy|seguro|porto seguro/, 'serv'], [/escola|faculdade|curso|mensalidade|udemy|alura|coursera|duolingo|anhanguera|estacio|universidade|col[eé]gio/, 'edu'],
   [/ipva|imposto|receita federal|detran|multa|darf|gnre|prefeitura|tributo/, 'imp'], [/juros|iof|rotativo|cheque especial|encargo|anuidade|tarifa/, 'juros'],
-  [/cinema|ingresso|show|festa|balada|steam|playstation|xbox|nintendo|smart ?fit|academia|bluefit|gympass|totalpass|eventim|sympla|ticket|parque|teatro/, 'lazer'], [/zara|renner|c&a|riachuelo|hering|nike|adidas|marisa|centauro|farm rio|shein|lojas americanas moda|decathlon/, 'vest'],
+  [/cinema|ingresso|show|festa|balada|steam|playstation|xbox|nintendo|smart ?fit|academia|bluefit|gympass|totalpass|eventim|sympla|ticket|parque|teatro/, 'lazer'], [/t[eê]nis|sapato|camis[ae]|cal[cç]a|vestido|roupa|zara|renner|c&a|riachuelo|hering|nike|adidas|marisa|centauro|farm rio|shein|lojas americanas moda|decathlon/, 'vest'],
   [/kabum|fast shop|apple store|samsung|dell|lenovo|ponto frio|casas bahia|magazine|xiaomi|pichau|terabyte|ricardo eletro/, 'eletro'], [/latam|gol |azul |booking|airbnb|decolar|hotel|hostel|123 ?milhas|maxmilhas|cvc|localiza|movida|unidas|pousada|hurb/, 'viagem'],
   [/pet ?shop|petz|cobasi|veterin|petlove|agropet/, 'pet'], [/amazon|shopee|magalu|magazine luiza|mercado ?livre|mercadolivre|aliexpress|americanas|shopping|loja|submarino|natura|botic[aá]rio|o botic|sephora|livraria|saraiva|tok/, 'compras']];
 const nameSeg = d => { d = String(d || '').toLowerCase(); for (const [r, s] of SEG_KW) if (r.test(d + ' ')) return s; return null; };
@@ -131,6 +131,7 @@ function load() {
 function save() {
   memStore = S; _cache = null;
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* sem storage */ }
+  if (S.settings && S.settings.cloud && typeof cloudSchedule === 'function') cloudSchedule();
 }
 
 /* ===== mascote: Caramelo ===== */
@@ -831,6 +832,9 @@ function vSet() {
   <div class="card"><h2>Conexão com os bancos</h2><p class="small muted">Busca contas, cartões, parcelas e investimentos pelo seu servidor (Meu Pluggy). Só funciona no endereço do seu app (Vercel).</p>
   <div class="row wrapx" style="margin-top:12px"><button type="button" class="btn" data-a="syncFlow">Atualizar agora</button><button type="button" class="btn ghost" data-a="syncOut">Sair da conexão</button></div>
   <p class="small muted" style="margin-top:10px">${S.sync && S.sync.last ? 'Última atualização: ' + esc(S.sync.last.split('-').reverse().join('/')) : 'Ainda não atualizado.'}</p></div>
+  <div class="card"><h2>Nuvem e WhatsApp</h2><p class="small muted">Guarda uma cópia dos seus dados no seu servidor, protegida pela sua senha. É o que permite o Caramelo responder no WhatsApp e lançar o que você mandar por lá. Veja o passo a passo em <b>server/WHATSAPP.md</b>.</p>
+  <div class="row wrapx" style="margin-top:12px">${s.cloud ? '<button type="button" class="btn ghost" data-a="cloudOff">Desligar</button><button type="button" class="btn sec" data-a="cloudOn">Sincronizar agora</button>' : '<button type="button" class="btn" data-a="cloudOn">Ativar nuvem</button>'}</div>
+  <p class="small muted" style="margin-top:10px">${s.cloud ? (s.cloudAt ? 'Última cópia: ' + new Date(s.cloudAt).toLocaleString('pt-BR') : 'Ativada.') : 'Desativada: tudo fica só neste aparelho.'}</p></div>
   <div class="card"><h2>Como calculamos</h2><div class="stack small muted"><p><b class="tx">Sobra do mês</b> = entradas − saídas do mês, no mês em que o dinheiro sai da conta.</p><p>Cartão de crédito: a compra ou parcela entra no mês em que a fatura vence. Compras depois do fechamento vão para a fatura seguinte.</p><p>Parcelas entram com o valor de cada parcela, nunca o total de novo. Guardar na reserva não é gasto, só muda o dinheiro de lugar.</p><p>Os valores ficam em centavos inteiros, sem arredondamento de ponto flutuante. As dicas e respostas são calculadas por regras no seu aparelho; o Caramelo não é consultor financeiro nem indica produtos, e nenhum resultado é garantido.</p></div></div></div>`;
 }
 function vMore(m) {
@@ -1111,11 +1115,11 @@ function applySync(d) {
 }
 let syncing = false;
 function syncFail(msg) { syncing = false; render(); toast(msg); }
-function loginSheet() {
+function loginSheet(after) {
   openSheet('Entrar para atualizar', `<p class="muted small">Digite a senha do seu app para buscar os dados dos bancos. Você fica conectado por 30 dias neste aparelho.</p>${field('Senha', '<input name="pw" type="password" autocomplete="current-password" required>')}<button class="btn block lg" style="margin-top:18px">Entrar e atualizar</button>`, f => {
     if (!f.pw) { toast('Digite a senha.'); return false; }
     fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: f.pw }) })
-      .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Erro ' + r.status); closeSheet(); syncFlow(); })
+      .then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Erro ' + r.status); closeSheet(); (after || syncFlow)(); })
       .catch(e => toast('Não deu para entrar: ' + e.message));
     return false;
   });
@@ -1137,6 +1141,34 @@ A.impSheet = impSheet; A.syncFlow = syncFlow; A.syncNow = syncFlow;
 A.syncOut = async () => { try { await fetch('/api/logout', { method: 'POST' }); } catch (e) { /* offline */ } toast('Você saiu da conexão com os bancos'); };
 A.hideSetup = () => { S.settings.hideSetup = true; save(); render(); };
 
+/* ===== nuvem: guarda uma cópia no servidor (necessário para o WhatsApp lançar e responder) ===== */
+const CLOUD = { busy: false, timer: null, dirty: false };
+function persistLocal() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* sem storage */ } }
+function cloudSchedule() { CLOUD.dirty = true; clearTimeout(CLOUD.timer); CLOUD.timer = setTimeout(() => cloudSync(), 2500); }
+async function cloudSync(first) {
+  if (!S.settings.cloud || CLOUD.busy) return; CLOUD.busy = true;
+  try {
+    const r = await fetch('/api/state'); if (r.status === 401) { if (first) loginSheet(() => cloudSync(true)); return; } if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Erro ' + r.status);
+    const d = await r.json(); let changed = false;
+    if (d.state && d.rev > (S.settings.cloudRev || 0) && !CLOUD.dirty && !first) { const keep = { ...S.settings, cloud: true }; S = Object.assign(DEF(), d.state); S.settings = Object.assign(S.settings, keep); changed = true; }   // outro aparelho atualizou
+    const ack = [];
+    for (const o of d.inbox || []) {
+      if (o.op === 'add' && !S.tx.some(t => t.id === o.tx.id)) { S.tx.push(o.tx); changed = true; }
+      if (o.op === 'del' && S.tx.some(t => t.id === o.id)) { S.tx = S.tx.filter(t => t.id !== o.id); changed = true; }
+      ack.push(o.id);
+    }
+    if (changed) { _cache = null; reseg(); }
+    if (changed || CLOUD.dirty || first || !d.state) {
+      const p = await fetch('/api/state', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state: S, ack }) });
+      const pd = await p.json().catch(() => ({})); if (!p.ok) throw new Error(pd.error || 'Erro ' + p.status);
+      S.settings.cloudRev = pd.rev; CLOUD.dirty = false; S.settings.cloudAt = Date.now();
+    } else S.settings.cloudRev = d.rev;
+    persistLocal(); if (changed || first) { render(); if (changed && !first) toast('Atualizei com o que você lançou pelo WhatsApp 🐾'); }
+  } catch (e) { if (first) toast('Nuvem: ' + e.message); } finally { CLOUD.busy = false; }
+}
+A.cloudOn = () => { S.settings.cloud = true; persistLocal(); cloudSync(true); };
+A.cloudOff = () => { S.settings.cloud = false; persistLocal(); render(); toast('Nuvem desligada. O WhatsApp para de ver seus dados novos.'); };
+
 /* ===== render raiz ===== */
 function render() {
   applyTheme();
@@ -1148,6 +1180,7 @@ function render() {
   app.innerHTML = `<nav class="nav" aria-label="Principal"><div class="brand">${dog('happy', 'sm')}<span>Caramelo</span></div>${NAV.map(([k, l, i]) => `<button data-a="nav" data-v="${k}" class="${UI.view === k ? 'on' : ''}" aria-label="${l}">${ico(i)}<span>${l}</span></button>`).join('')}</nav><main class="wrap">${V(M)}</main><button class="fab" data-a="newTx" aria-label="Novo lançamento">${ico('plus')}<span>Lançar</span></button>`;
   scrollTo(0, sy);
 }
+if (typeof document !== 'undefined') {
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || !A[el.dataset.a]) return; if (el.tagName === 'BUTTON' && el.type !== 'submit') e.preventDefault(); A[el.dataset.a](el.dataset, el); });
 document.addEventListener('submit', e => {
   const f = e.target;
@@ -1170,4 +1203,7 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'askin') { e.preventDefault(); ask(e.target.value); } if (e.key === 'Escape') closeSheet(); });
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyTheme);
 load(); render();
+if (S.settings.cloud) cloudSync();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudSync(); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+}

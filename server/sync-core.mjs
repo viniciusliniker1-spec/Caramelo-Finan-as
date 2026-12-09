@@ -2,8 +2,9 @@
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const cents = n => Math.round((Number(n) || 0) * 100);
 const dayOf = iso => { const d = parseInt(String(iso || '').slice(8, 10), 10); return d >= 1 && d <= 31 ? d : 0; };
-const safeEq = (a, b) => { a = String(a); b = String(b); let r = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) r |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return r === 0; };
+export const safeEq = (a, b) => { a = String(a); b = String(b); let r = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) r |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return r === 0; };
 
+export const json_ = json;
 export async function runSync(env, since) {
   const base = (env.PLUGGY_BASE || 'https://api.pluggy.ai').replace(/\/$/, '');
   const call = async (path, opt = {}) => {
@@ -66,8 +67,8 @@ async function sign(secret, msg) {
 }
 const COOKIE = 'caramelo_session', DAYS = 30;
 const cookieOf = req => (req.headers.get('cookie') || '').split(/;\s*/).map(c => c.split('=')).find(c => c[0] === COOKIE)?.[1] || '';
-const cfgError = env => (!env.APP_PASSWORD || String(env.APP_PASSWORD).length < 12 ? 'APP_PASSWORD ausente ou curta (use 12+ caracteres).' : !env.SESSION_SECRET || String(env.SESSION_SECRET).length < 32 ? 'SESSION_SECRET ausente ou curto (use 32+ caracteres aleatórios).' : !env.PLUGGY_CLIENT_ID || !env.PLUGGY_CLIENT_SECRET ? 'Configure PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET.' : '');
-async function isLogged(req, env) {
+export const cfgError = env => (!env.APP_PASSWORD || String(env.APP_PASSWORD).length < 12 ? 'APP_PASSWORD ausente ou curta (use 12+ caracteres).' : !env.SESSION_SECRET || String(env.SESSION_SECRET).length < 32 ? 'SESSION_SECRET ausente ou curto (use 32+ caracteres aleatórios).' : !env.PLUGGY_CLIENT_ID || !env.PLUGGY_CLIENT_SECRET ? 'Configure PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET.' : '');
+export async function isLogged(req, env) {
   const [exp, sig] = cookieOf(req).split('.');
   if (!exp || !sig || !(Number(exp) > Date.now())) return false;
   return safeEq(sig, await sign(env.SESSION_SECRET, exp));
